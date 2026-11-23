@@ -1,0 +1,25 @@
+[project]
+name = "mockpg"
+version = "0.1.0"
+description = "가상 결제대행사(Mock PG): 웹훅 발송·재시도·결제 재확인 API"
+requires-python = ">=3.14"
+dependencies = [
+  "fastapi==0.165.0",
+  "uvicorn==0.54.0",
+  "pydantic==2.14.4",
+  "httpx==0.28.1",
+]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["mockpg"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

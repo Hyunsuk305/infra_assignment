@@ -117,7 +117,7 @@ Claude Code 설정: **자동 승인(auto-accept)을 끄고** 파일 변경과 �
 | VPN 대역 | VIP | 443 (`/admin`, `/api/admin`만) | 관리자 화면 (HAProxy ACL로 경로 제한) |
 | bastion | VIP | 443 (`/webhooks`) | Mock PG·k6의 웹훅 |
 | bastion | app, db | 22 | 관리 SSH |
-| bastion(Prometheus) | app, db | 9100, 8405, 8000, 9187 | node_exporter, HAProxy 지표, 앱 /metrics, postgres_exporter |
+| bastion(Prometheus) | app, db | 9100, 8405, 8000, 8001, 9187 | node_exporter, HAProxy 지표, 앱 /metrics, 워커 /metrics, postgres_exporter |
 | app | db | 5432 | DB 접속 |
 | app | bastion | 8443 | 결제 재확인 API (S4 개선 후) |
 | app-1 ↔ app-2 | | VRRP(프로토콜 112) | keepalived |
@@ -253,7 +253,7 @@ CREATE TABLE admin_audit_log (
 
 ### 4.6 DB 접속 (페일오버 대응)
 - libpq 멀티 호스트 접속: `host=db-1,db-2 port=5432,5432 target_session_attrs=read-write`
-  → 쓰기 가능한(Primary) 쪽에 자동 접속합니다. 【확인 필요: SQLAlchemy URL 표기 방식. 안 되면 `creator`나 `connect_args`로 DSN 전달】
+  → 쓰기 가능한(Primary) 쪽에 자동 접속합니다. (Phase 1: `creator`로 libpq 접속 문자열을 넘기는 방식으로 구현. 두 호스트 간 실제 전환은 Phase 6 M5에서 확인)
 - `pool_pre_ping=True`, 짧은 `connect_timeout`(3초) → 페일오버 후 끊긴 커넥션을 자동으로 교체합니다.
 - **개선 전(S1 비교용)**: `DB_HOSTS=db-1` 단일 호스트.
 
@@ -330,7 +330,7 @@ MOCK_PG_BASE_URL=https://bastion:8443
 ### 5.3 Mock PG API (`mock-pg/`, FastAPI + SQLite)
 | 경로 | 설명 |
 |---|---|
-| `POST /api/pay` | 결제 1건 생성 → 웹훅 비동기 발송. 실패 시 1, 2, 4, 8, 16, 32초 간격으로 재시도, 최대 8회 【가정】 |
+| `POST /api/pay` | 결제 1건 생성 → 웹훅 비동기 발송. 실패 시 1, 2, 4, 8, 16, 32초 뒤로는 60초 간격으로 재시도, 최대 20회 (재시도 창 약 15분, S1 대응 목표 10분보다 길게) 【가정 → 2026-11-23 사용자 확정】 |
 | `POST /api/burst` | N건을 초당 R건 속도로 발송 |
 | `POST /api/forge` | `mode=bad_signature` 또는 `mode=leaked_key` (존재하지 않는 결제를 `DUMMY-LEAK-` 키로 서명) |
 | `GET /api/sent?run_id=` | 발송 기록 요약과 목록 |
@@ -556,10 +556,10 @@ k6는 bastion에서 실행합니다 (Mock PG 구역 = 웹훅 허용 대역). 스
 - **사람이 할 일**: GitHub 저장소 생성(공개 여부 결정), pre-commit 설치
 
 #### Phase 1. 앱 (로컬)
-- [ ] `app/`: 웹훅 수신, 서명 검증, 중복 방지, 워커, 관리자 API, 지표 (4장 전체)
-- [ ] `mock-pg/`: API (5.3), 재시도, SQLite 발송 기록
-- [ ] `docker-compose.local.yml`: postgres + api×2 + worker×2 + mock-pg
-- [ ] 테스트 (4.10)
+- [x] `app/`: 웹훅 수신, 서명 검증, 중복 방지, 워커, 관리자 API, 지표 (4장 전체)
+- [x] `mock-pg/`: API (5.3), 재시도, SQLite 발송 기록
+- [x] `docker-compose.local.yml`: postgres + api×2 + worker×2 + mock-pg (테스트 DB는 `docker-compose.test.yml`)
+- [x] 테스트 (4.10)
 - **완료 조건**: `ruff`·`pytest` 통과, 로컬에서 Mock PG 결제 100건 → 대사 결과 유실 0·중복 0
 - **사람이 할 일**: 로컬 실행 후 결과 확인, ai-log 검증 칸 작성
 

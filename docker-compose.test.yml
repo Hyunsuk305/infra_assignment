@@ -1,0 +1,11 @@
+# pytest 전용 PostgreSQL (PLAN.md 4.10)
+#   docker compose -f docker-compose.test.yml up -d
+# 127.0.0.1에서만 열고 비밀번호 없이 접속(trust). 데이터는 메모리(tmpfs)에만 있어 끄면 사라짐.
+services:
+  postgres-test:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: hookbook_test
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs: [/var/lib/postgresql/data]
+    ports: ["127.0.0.1:55432:5432"]

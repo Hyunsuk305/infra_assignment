@@ -1,0 +1,71 @@
+# PC에서 전체를 띄우는 개발용 (PLAN.md 12장 Phase 1)
+#   docker compose -f docker-compose.local.yml up -d --build
+# 시크릿은 .env(커밋 금지)나 셸 환경 변수로 넣습니다. 값이 없으면 시작하지 않습니다.
+# pytest용 DB는 docker-compose.test.yml (시크릿 불필요)
+
+x-app: &app
+  build: ./app
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment: &app-env
+    DB_HOSTS: postgres
+    DB_NAME: hookbook
+    DB_USER: hb_app
+    DB_PASSWORD: ${HB_APP_PASSWORD:?HB_APP_PASSWORD 필요}
+    WEBHOOK_SECRETS: ${WEBHOOK_SECRETS:?WEBHOOK_SECRETS 필요}
+    ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY 필요}
+    PROCESSING_MODE: ${PROCESSING_MODE:-async}
+    VERIFY_WITH_PG: ${VERIFY_WITH_PG:-false}
+    MOCK_PG_BASE_URL: http://mock-pg:8443
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: hookbook
+      POSTGRES_USER: hb_admin
+      POSTGRES_PASSWORD: ${HB_ADMIN_PASSWORD:?HB_ADMIN_PASSWORD 필요}
+      HB_APP_PASSWORD: ${HB_APP_PASSWORD:?HB_APP_PASSWORD 필요}
+      HB_READONLY_PASSWORD: ${HB_READONLY_PASSWORD:?HB_READONLY_PASSWORD 필요}
+    volumes:
+      - ./app/sql:/hb-sql:ro
+      - ./app/sql/initdb-local.sh:/docker-entrypoint-initdb.d/initdb-local.sh:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hb_admin -d hookbook"]
+      interval: 2s
+      retries: 30
+
+  api-1:
+    <<: *app
+    environment: { <<: *app-env, NODE_NAME: app-1 }
+    ports: ["127.0.0.1:8001:8000"]
+  api-2:
+    <<: *app
+    environment: { <<: *app-env, NODE_NAME: app-2 }
+    ports: ["127.0.0.1:8002:8000"]
+  worker-1:
+    <<: *app
+    command: ["python", "-m", "hookbook.worker"]
+    environment: { <<: *app-env, NODE_NAME: app-1 }
+  worker-2:
+    <<: *app
+    command: ["python", "-m", "hookbook.worker"]
+    environment: { <<: *app-env, NODE_NAME: app-2 }
+
+  mock-pg:
+    build: ./mock-pg
+    restart: unless-stopped
+    environment:
+      WEBHOOK_URLS: http://api-1:8000/webhooks/payments,http://api-2:8000/webhooks/payments
+      WEBHOOK_KEY_ID: ${MOCKPG_KEY_ID:-k1}
+      WEBHOOK_SECRET: ${MOCKPG_SECRET:?MOCKPG_SECRET 필요 (WEBHOOK_SECRETS의 같은 키 값)}
+    volumes:
+      - mockpg:/data
+    ports: ["127.0.0.1:8443:8443"]
+
+volumes:
+  pgdata:
+  mockpg:

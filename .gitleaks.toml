@@ -1,0 +1,8 @@
+# 기본 규칙을 그대로 쓰고, git에 올리지 않는 로컬 가상환경만 검사에서 뺍니다.
+# (.venv 안 SQLAlchemy 라이브러리 코드가 generic-api-key로 오탐됨, 2026-11-23)
+[extend]
+useDefault = true
+
+[allowlist]
+description = "로컬 가상환경(커밋 대상 아님)"
+paths = ['''(^|[\\/])\.venv[\\/]''']

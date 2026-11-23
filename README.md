@@ -25,8 +25,22 @@ TBD (`docs/diagrams/`)
 | DB 장애 시 RTO | 5분 이하 | TBD(측정 필요) |
 | `destroy` → `apply` → `/readyz` 정상까지 | — | TBD(측정 필요) |
 
-## 실행 방법
-TBD (Phase 1 이후 작성)
+## 실행 방법 (로컬, Windows PowerShell)
+| 할 일 | 명령 |
+|---|---|
+| 1. 가상환경 + 의존성 | `python -m venv .venv; .\.venv\Scripts\pip install -e "app[dev]"` |
+| 2. 정적 검사 | `.\.venv\Scripts\ruff check app/ mock-pg/` |
+| 3. 테스트 DB 시작 → 테스트 | `docker compose -f docker-compose.test.yml up -d` → `.\.venv\Scripts\pytest -q` |
+| 4. 전체 실행 | `.env.example`을 `.env`로 복사해 `CHANGE_ME`를 바꾼 뒤 `docker compose -f docker-compose.local.yml up -d --build` |
+| 5. 결제 100건 | `Invoke-RestMethod -Method Post http://127.0.0.1:8443/api/burst -ContentType 'application/json' -Body '{"count":100,"rate":50}'` |
+| 6. 대사 | `Invoke-RestMethod -Headers @{'X-Admin-Key'='<관리자 키>'} "http://127.0.0.1:8001/api/admin/reconcile?run_id=<run_id>"` |
+
+`.env`의 `WEBHOOK_SECRETS=k1:<값>`과 `MOCKPG_SECRET=<값>`은 같은 값이어야 합니다 (Mock PG가 그 키로 서명).
+
+| 로컬 주소 | 내용 |
+|---|---|
+| `http://127.0.0.1:8001`, `:8002` | api-1, api-2 |
+| `http://127.0.0.1:8443` | Mock PG |
 
 ## 저장소 구조
 | 폴더 | 내용 |
