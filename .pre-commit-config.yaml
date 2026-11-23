@@ -1,0 +1,23 @@
+# 설치: pip install pre-commit; pre-commit install
+# 버전 최신화: pre-commit autoupdate
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+        files: ^(app|mock-pg)/
+
+  # terraform fmt: Windows에서도 동작하도록 로컬 terraform 실행 파일을 그대로 씀
+  - repo: local
+    hooks:
+      - id: terraform-fmt
+        name: terraform fmt
+        entry: terraform fmt -recursive -check terraform/
+        language: system
+        files: \.tf$
+        pass_filenames: false

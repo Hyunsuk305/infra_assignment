@@ -1,0 +1,25 @@
+# --- CLAUDE.md 3장 필수 목록 ---
+.env
+*.tfvars
+!*.tfvars.example
+*.tfstate
+*.tfstate.*
+.terraform/
+clouds.yaml
+*.pem
+*.key
+node_modules/
+__pycache__/
+
+# --- 추가: plan 파일에는 실제 IP·변수 값이 들어갈 수 있음 ---
+*.tfplan
+tf.plan
+plan.json
+kubeconfig
+
+# --- 추가: 로컬 실행 부산물 ---
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.sqlite3
+*.zip
