@@ -1,0 +1,2 @@
+# 줄바꿈을 LF로 고정 (VM용 bash 스크립트·cloud-init이 CRLF면 실행 실패)
+* text=auto eol=lf
