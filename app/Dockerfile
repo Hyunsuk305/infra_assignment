@@ -4,6 +4,8 @@ WORKDIR /srv
 COPY pyproject.toml ./
 COPY hookbook ./hookbook
 RUN pip install --no-cache-dir . && useradd --system --uid 10001 hookbook
+COPY static ./static
+ENV HB_STATIC_DIR=/srv/static
 
 USER hookbook
 EXPOSE 8000 8001

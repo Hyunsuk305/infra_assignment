@@ -1,11 +1,14 @@
 """API 서버. 실행: uvicorn --factory hookbook.main:create_app --host 0.0.0.0 --port 8000"""
 
+import os
 import time
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,6 +19,9 @@ from .db import make_engine
 from .metrics import WEBHOOK_LATENCY, WEBHOOK_REQUESTS
 from .processing import make_pg_verifier
 from .webhook import handle_webhook
+
+# 관리자 화면 정적 파일 (PLAN.md 5.1). Docker 이미지에서는 HB_STATIC_DIR=/srv/static
+STATIC_DIR = Path(os.environ.get("HB_STATIC_DIR", Path(__file__).resolve().parents[1] / "static"))
 
 
 def create_app(
@@ -67,4 +73,6 @@ def create_app(
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     app.include_router(build_admin_router(settings, engine, client))
+    # 화면에는 시크릿이 없음. 데이터는 화면이 X-Admin-Key로 /api/admin을 불러서 가져감
+    app.mount("/admin", StaticFiles(directory=STATIC_DIR / "admin", html=True), name="admin")
     return app

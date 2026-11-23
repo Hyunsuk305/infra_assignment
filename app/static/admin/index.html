@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HookBook 관리자</title>
+  <link rel="stylesheet" href="admin.css">
+  <script src="admin.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>HookBook 관리자</h1>
+    <span id="conn" class="badge">연결 전</span>
+    <span class="muted">이 화면에 응답한 노드: <b id="served-by">-</b></span>
+    <button id="logout" type="button" hidden>키 지우기</button>
+  </header>
+
+  <!-- 관리자 키 입력 (sessionStorage에만 저장) -->
+  <section id="login" class="card narrow">
+    <h2>관리자 키</h2>
+    <form id="login-form">
+      <input id="key-input" type="password" autocomplete="off" placeholder="ADMIN_API_KEY" required>
+      <button type="submit">열기</button>
+    </form>
+    <p id="login-error" class="bad" hidden></p>
+    <p class="muted">키는 이 탭의 sessionStorage에만 저장되고, 탭을 닫으면 지워집니다.</p>
+  </section>
+
+  <main id="dash" hidden>
+    <!-- 상단 카드 -->
+    <section class="cards">
+      <div class="card stat"><span>누적 수신</span><b id="s-received">-</b></div>
+      <div class="card stat"><span>처리 완료</span><b id="s-processed">-</b></div>
+      <div class="card stat"><span>대기 큐</span><b id="s-queue">-</b></div>
+      <div class="card stat"><span>처리 지연(초)</span><b id="s-lag">-</b></div>
+      <div class="card stat"><span>최근 1분 RPS</span><b id="s-rps">-</b></div>
+      <div class="card stat"><span>거부</span><b id="s-rejected">-</b></div>
+    </section>
+
+    <section class="row">
+      <!-- 노드 패널 -->
+      <div class="card">
+        <h2>노드 (served_by 기준)</h2>
+        <table>
+          <thead><tr><th>노드</th><th>최근 10초</th><th>최근 5분</th><th>마지막 수신</th></tr></thead>
+          <tbody id="nodes"></tbody>
+        </table>
+        <p class="muted">최근 10초 수신이 0이고 마지막 수신이 10초 넘게 지난 노드는 회색으로 표시합니다.</p>
+      </div>
+
+      <!-- 실시간 그래프 -->
+      <div class="card grow">
+        <h2>실시간 (최근 5분)</h2>
+        <svg id="chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img"
+             aria-label="초당 수신 건수와 에러 건수"></svg>
+        <p class="legend">
+          <span class="key recv"></span>초당 수신 <b id="c-recv">-</b>
+          <span class="key err"></span>에러 <b id="c-err">-</b>
+          <span class="muted">· 최대 <span id="c-max">-</span>/초</span>
+        </p>
+        <p class="muted">에러 = 이 화면의 조회 실패(페일오버 중 끊김) + 새로 거부된 이벤트 수. 화면을 새로 열면 기록이 비워집니다.</p>
+      </div>
+    </section>
+
+    <!-- 이벤트 목록 -->
+    <section class="card">
+      <h2>최근 이벤트 50건
+        <select id="ev-status">
+          <option value="">전체</option>
+          <option value="received">received</option>
+          <option value="processed">processed</option>
+          <option value="rejected">rejected</option>
+        </select>
+      </h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>event_id</th><th>종류</th><th>가맹점</th><th class="num">금액</th>
+            <th>상태</th><th>거부 사유</th><th>수신 노드</th><th>수신 시각</th></tr></thead>
+          <tbody id="events"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="row">
+      <!-- 정산 조회 -->
+      <div class="card grow">
+        <h2>정산 조회</h2>
+        <form id="settle-form" class="inline">
+          <label>날짜 <input id="settle-date" type="date"></label>
+          <label>가맹점 <input id="settle-merchant" placeholder="m-0001" pattern="m-\d{4}"></label>
+          <button type="submit">조회</button>
+        </form>
+        <p id="settle-sum" class="sum"></p>
+        <div class="scroll short">
+          <table>
+            <thead><tr><th>날짜</th><th>가맹점</th><th class="num">합계</th><th class="num">승인</th>
+              <th class="num">취소</th></tr></thead>
+            <tbody id="settlements"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 대사 결과 -->
+      <div class="card grow">
+        <h2>대사 결과</h2>
+        <form id="recon-form" class="inline">
+          <label>run_id <input id="recon-run" placeholder="run-20261123-..." required
+                               pattern="[A-Za-z0-9._\-]{1,64}"></label>
+          <button type="submit">대조</button>
+          <label><input id="recon-auto" type="checkbox"> 2초마다 다시</label>
+        </form>
+        <div id="recon" class="cards small"></div>
+        <p id="recon-detail" class="muted"></p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

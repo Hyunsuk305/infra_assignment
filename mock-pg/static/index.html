@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>가상 쇼핑몰 · Mock PG</title>
+  <link rel="stylesheet" href="shop.css">
+  <script src="shop.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>가상 쇼핑몰 <span class="muted">· Mock PG 콘솔 (시연용, 실제 결제 아님)</span></h1>
+  </header>
+  <main>
+    <!-- 상품 3개 + 결제 버튼 -->
+    <section class="card">
+      <h2>상품</h2>
+      <div id="products" class="products"></div>
+      <p id="pay-result" class="muted"></p>
+    </section>
+
+    <section class="row">
+      <!-- 연속 결제 -->
+      <div class="card">
+        <h2>연속 결제</h2>
+        <form id="burst-form" class="inline">
+          <label>건수 <input id="burst-count" type="number" min="1" max="100000" value="500" required></label>
+          <label>초당 <input id="burst-rate" type="number" min="1" max="1000" value="50" required></label>
+          <label>가맹점 수 <input id="burst-merchants" type="number" min="1" max="9999" value="10" required></label>
+          <button type="submit">시작</button>
+        </form>
+        <p id="burst-result" class="muted"></p>
+      </div>
+
+      <!-- 보안 시연 (S4) -->
+      <div class="card">
+        <h2>보안 시연 (S4)</h2>
+        <div class="inline">
+          <button type="button" class="danger" data-forge="bad_signature">위조 웹훅: 잘못된 서명</button>
+          <button type="button" class="danger" data-forge="leaked_key">위조 웹훅: 유출된 더미 키로 서명</button>
+        </div>
+        <p class="muted">존재하지 않는 결제를 보냅니다. 응답 코드 401(서명 거부) 또는 202 후 워커 거부를 확인하세요.</p>
+        <ul id="forge-result" class="plain"></ul>
+      </div>
+    </section>
+
+    <!-- 발송 현황 -->
+    <section class="card">
+      <h2>발송 현황</h2>
+      <form id="sent-form" class="inline">
+        <label>run_id <input id="sent-run" value="shop" required pattern="[A-Za-z0-9._\-]{1,64}"></label>
+        <button type="submit">보기</button>
+        <button id="copy-run" type="button">run_id 복사 (관리자 화면 대사용)</button>
+      </form>
+      <div class="cards">
+        <div class="stat"><span>보낸 건수</span><b id="m-sent">-</b></div>
+        <div class="stat"><span>발송 성공</span><b id="m-delivered" class="good">-</b></div>
+        <div class="stat"><span>재시도 중</span><b id="m-retrying" class="warn">-</b></div>
+        <div class="stat"><span>대기</span><b id="m-pending">-</b></div>
+        <div class="stat"><span>최종 실패</span><b id="m-failed" class="bad">-</b></div>
+        <div class="stat"><span>총 시도 횟수</span><b id="m-attempts">-</b></div>
+      </div>
+      <p id="sent-error" class="bad"></p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>event_id</th><th>상태</th><th class="num">시도</th><th class="num">마지막 응답</th></tr></thead>
+          <tbody id="sent-events"></tbody>
+        </table>
+      </div>
+      <p class="muted">최근 20건만 표시합니다. 2초마다 갱신합니다.</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -27,6 +27,23 @@ def test_admin_requires_key_and_logs_every_call(db):
     assert actions == ["auth_failed", "auth_failed", "GET /api/admin/stats"]
 
 
+def test_admin_page_is_served_without_key(db):
+    client = TestClient(create_app(make_settings(), engine=db))
+    r = client.get("/admin/")
+    assert r.status_code == 200
+    assert "HookBook 관리자" in r.text
+    assert client.get("/admin/admin.js").status_code == 200
+    assert audit_rows(db) == []  # 정적 화면은 데이터가 없으므로 기록 대상 아님
+
+
+def test_stats_reports_recent_count_per_node(db):
+    client = TestClient(create_app(make_settings(), engine=db))
+    raw, headers = signed(event_body("evt-node-1"))
+    client.post("/webhooks/payments", content=raw, headers=headers)
+    nodes = client.get("/api/admin/stats", headers=ADMIN).json()["nodes"]
+    assert [(x["node"], x["recent_10s"], x["recent_5m"]) for x in nodes] == [("test-node", 1, 1)]
+
+
 def test_reconcile_counts_missing_and_checks_settlements(db):
     def mock_pg(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/api/sent"

@@ -21,7 +21,6 @@
 | Grafana | TBD | AGPL-3.0 | https://github.com/grafana/grafana | 서버 (수정 없이 사용) |
 | k6 | TBD | AGPL-3.0 | https://github.com/grafana/k6 | 도구로만 사용 |
 | pgBackRest | TBD | MIT | https://github.com/pgbackrest/pgbackrest | 서버 |
-| Chart.js | TBD | MIT | https://github.com/chartjs/Chart.js | 정적 파일 포함 |
 | gitleaks | 8.30.1 (PC 설치본) / v8.21.2 (pre-commit 훅) | MIT | https://github.com/gitleaks/gitleaks | 개발 도구 (pre-commit, CI) |
 | ruff | 0.17.6 | MIT | https://github.com/astral-sh/ruff | 개발 도구 (pre-commit, CI) |
 | pre-commit | TBD | MIT | https://github.com/pre-commit/pre-commit | 개발 도구 |

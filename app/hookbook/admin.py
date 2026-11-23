@@ -25,6 +25,7 @@ SELECT count(*)                                         AS received_total,
 
 NODES_SQL = text("""
 SELECT served_by AS node,
+       count(*) FILTER (WHERE received_at > now() - interval '10 seconds') AS recent_10s,
        count(*) FILTER (WHERE received_at > now() - interval '5 minutes') AS recent_5m,
        max(received_at) AS last_received_at
   FROM payment_events

@@ -46,22 +46,30 @@ class Sender:
         # 대상이 여러 개면 돌아가며 보냄 (로컬 api×2 분산용. VM에서는 VIP 1개)
         return self.urls[next(self._next_url)]
 
+    def url_for(self, first: int, attempts: int) -> str:
+        # 재시도는 이벤트마다 다음 대상으로 넘김. 공용 순번만 쓰면 동시에 재시도하는
+        # 이벤트끼리 순번이 맞물려 한 이벤트가 멈춘 노드로만 계속 갈 수 있음
+        return self.urls[(first + attempts) % len(self.urls)]
+
     def submit(self, event_id: str, body: bytes, attempts_done: int = 0) -> None:
         task = asyncio.create_task(self._deliver(event_id, body, attempts_done))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def post(self, body: bytes, headers: dict[str, str]) -> tuple[int | None, str | None]:
+    async def post(self, body: bytes, headers: dict[str, str],
+                   url: str | None = None) -> tuple[int | None, str | None]:
         try:
             async with self.limit:
-                r = await self.client.post(self.next_url(), content=body, headers=headers)
+                r = await self.client.post(url or self.next_url(), content=body, headers=headers)
             return r.status_code, None
         except httpx.HTTPError as e:
             return None, f"{type(e).__name__}: {e}"
 
     async def _deliver(self, event_id: str, body: bytes, attempts: int) -> None:
+        first = next(self._next_url)  # 첫 시도 대상은 공용 순번으로 분산
         while True:
-            code, error = await self.post(body, signed_headers(self.key_id, self.secret, body))
+            code, error = await self.post(body, signed_headers(self.key_id, self.secret, body),
+                                          self.url_for(first, attempts))
             attempts += 1
             if code is not None and 200 <= code < 300:
                 self.store.mark(event_id, "delivered", attempts, code, None)

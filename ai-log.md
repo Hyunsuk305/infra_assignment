@@ -39,3 +39,20 @@
 - AI가 스스로 잡은 실수: 테스트 DB를 같은 compose 파일의 profile로 넣었더니 시크릿 필수 변수 검사 때문에 시작 안 됨 → 별도 파일로 분리. 재시도 시험 때 `docker compose stop`이 같은 이유로 조용히 실패해서 API가 멈추지 않은 채 "성공"으로 보였음 → `docker stop`으로 다시 시험
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-11-23] Phase 2 - 화면
+- 맡긴 일: PLAN 5.1 관리자 대시보드, 5.2 가상 쇼핑몰·Mock PG 콘솔 (정적 HTML + 순수 JS, 2초 polling)
+- AI가 만든 것:
+  - `app/static/admin/` (index.html, admin.css, admin.js), `app/hookbook/main.py`(`/admin` 정적 제공), `app/hookbook/admin.py`(노드별 `recent_10s` 추가), `app/Dockerfile`
+  - `mock-pg/static/` (index.html, shop.css, shop.js), `mock-pg/mockpg/main.py`(`/` 정적 제공), `mock-pg/mockpg/sender.py`(재시도 대상 선택 수정), `mock-pg/Dockerfile`
+  - `app/tests/test_admin.py` 테스트 2개 추가, README 로컬 주소, THIRD_PARTY에서 Chart.js 행 삭제
+- 정한 것: 그래프는 Chart.js 파일을 내려받지 않고 SVG로 직접 그림 (5장 "필요하면"이라 선택 사항, 외부 파일·라이선스 관리 줄임). 그래프의 "에러" = 화면의 조회 실패 + 새로 거부된 이벤트 수 (웹훅 401은 DB에 남지 않아 화면에서 셀 수 없음)
+- 실행한 검증:
+  - `ruff check app/ mock-pg/` → All checks passed, `pytest -q` → 26 passed
+  - 로컬 compose(별도 프로젝트 이름, 임시 시크릿)로 브라우저 확인: 쇼핑몰 결제 2건 → 관리자 화면에 processed로 표시, 위조(bad_signature) → 401
+  - 5.4 3번 장면: 500건(초당 50) 발송 4초 뒤 api-1 정지 → 노드 패널에서 app-1 마지막 수신이 멈추고 app-2만 증가
+    - 1차: 3분 넘게 1~2건이 재시도 중으로 남음 (아래 발견 참고)
+    - sender 수정 후 2차: api-1 정지 약 10초 뒤 500건 모두 저장 → 대사 sent 500 / stored 500 / missing 0 / duplicate 0 / settlement_mismatch 0, 정산 조회 승인 건수 = 누적 수신 건수
+- AI가 스스로 잡은 실수/발견: 시각이 "12시 34분 28초"로 표시돼 HH:MM:SS로 수정. 로컬 Mock PG가 주소 2개를 공용 순번으로 번갈아 쓰다 보니, 동시에 재시도하는 이벤트끼리 순번이 맞물려 한 이벤트가 멈춘 api-1로만 9번 연속 감 → 이벤트마다 재시도할 때 다음 주소로 넘기도록 수정 (VM은 VIP 1개라 원래 해당 없음). PC 8080 포트를 다른 프로젝트가 쓰고 있어 로컬 쇼핑몰은 8443으로 제공
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

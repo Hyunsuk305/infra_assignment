@@ -64,6 +64,7 @@ services:
       WEBHOOK_SECRET: ${MOCKPG_SECRET:?MOCKPG_SECRET 필요 (WEBHOOK_SECRETS의 같은 키 값)}
     volumes:
       - mockpg:/data
+    # API와 쇼핑몰 화면(/)을 같은 포트로 제공. VM에서 8080 노출은 Phase 4에서 정함
     ports: ["127.0.0.1:8443:8443"]
 
 volumes:

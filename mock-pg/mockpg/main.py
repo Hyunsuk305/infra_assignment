@@ -7,6 +7,7 @@
   MOCKPG_DB_PATH       SQLite 파일 경로
   FORGE_LEAKED_KEY_ID  (S4) 유출된 키 ID
   FORGE_LEAKED_SECRET  (S4) 유출된 키 값. 반드시 DUMMY-LEAK- 로 시작하는 가짜 값
+  MOCKPG_STATIC_DIR    쇼핑몰 화면 정적 파일 폴더 (기본: mock-pg/static)
 """
 
 import asyncio
@@ -16,9 +17,11 @@ import random
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .sender import Sender, signed_headers
@@ -26,6 +29,8 @@ from .store import Store
 
 KST = timezone(timedelta(hours=9))
 MERCHANT_PATTERN = r"^m-\d{4}$"
+STATIC_DIR = Path(os.environ.get("MOCKPG_STATIC_DIR",
+                                Path(__file__).resolve().parents[1] / "static"))
 
 
 def _require(name: str) -> str:
@@ -154,4 +159,6 @@ def create_app() -> FastAPI:
             raise HTTPException(404, "payment not found")
         return {"exists": True, **dict(row)}
 
+    # 가상 쇼핑몰 + 콘솔 화면 (PLAN.md 5.2). API 경로보다 뒤에 붙여야 /api/*가 가려지지 않음
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="shop")
     return app
