@@ -1,0 +1,11 @@
+# 복사해서 terraform.tfvars로 저장한 뒤 CHANGE_ME를 바꿉니다. (terraform.tfvars는 커밋 금지)
+# 인증 정보는 여기에 넣지 않고 환경 변수 CLOUDSTACK_API_URL / CLOUDSTACK_API_KEY / CLOUDSTACK_SECRET_KEY로 줍니다.
+
+zone             = "CHANGE_ME" # 확인한 값: DKU
+template         = "CHANGE_ME" # 콘솔의 템플릿 목록에서 정확한 이름
+service_offering = "CHANGE_ME" # 확인한 값: Small
+vpc_offering     = "CHANGE_ME" # 확인한 값: Default VPC offering
+network_offering = "CHANGE_ME" # VPC 티어용 network offering 정확한 이름
+
+vpn_cidr            = "CHANGE_ME" # VPN 연결 후 내 PC IP 대역, 예: 10.8.0.0/24
+ssh_public_key_path = "CHANGE_ME" # 예: C:/Users/<사용자>/.ssh/id_ed25519.pub (반드시 .pub)

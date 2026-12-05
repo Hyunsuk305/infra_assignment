@@ -56,3 +56,16 @@
 - AI가 스스로 잡은 실수/발견: 시각이 "12시 34분 28초"로 표시돼 HH:MM:SS로 수정. 로컬 Mock PG가 주소 2개를 공용 순번으로 번갈아 쓰다 보니, 동시에 재시도하는 이벤트끼리 순번이 맞물려 한 이벤트가 멈춘 api-1로만 9번 연속 감 → 이벤트마다 재시도할 때 다음 주소로 넘기도록 수정 (VM은 VIP 1개라 원래 해당 없음). PC 8080 포트를 다른 프로젝트가 쓰고 있어 로컬 쇼핑몰은 8443으로 제공
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-05] Phase 3-0 - CloudStack 연결 시험 코드 (terraform/smoke)
+- 맡긴 일: CLAUDE.md 맨 위 안내를 "SCOPE.md 우선, 먼저 읽기"로 정리. `terraform/smoke/`에 cloudstack/cloudstack provider로 VPC 1 + 티어 1 + Network ACL(22번은 VPN 대역만) + VM 1대 + SSH 키페어 + 공인 IP 1 + 포트 포워딩 22 작성. 인증은 환경 변수로만
+- AI가 만든 것: `CLAUDE.md`, `terraform/smoke/` (versions.tf, variables.tf, main.tf, outputs.tf, terraform.tfvars.example, .terraform.lock.hcl), `THIRD_PARTY.md`(Terraform 1.17.1, CloudStack provider 0.7.0)
+- 정한 것:
+  - provider 0.7.0에서 `cloudstack_network_acl_rule`이 deprecated 경고 → `cloudstack_network_acl_ruleset`으로 바꿈
+  - 실수 방지 검증 2개: `vpn_cidr`가 0.0.0.0/0이면 거부, 키 경로는 `.pub`만 허용
+  - VM `expunge = true` (destroy 때 바로 삭제)
+  - lock 파일에 windows·linux 해시를 둘 다 넣음 (CI용)
+- 실행한 검증: `terraform fmt -recursive -check` 통과, `terraform validate` 통과 (경고 0). tflint·trivy는 PC에 설치되어 있지 않아 실행 못 함
+- 참고: 요청에 적힌 "SCOPE.md 2.0"은 현재 docs/SCOPE.md에 없음 (요청에 적힌 자원 목록대로 작성). 템플릿·티어 offering 이름은 아직 미정이라 tfvars.example에 CHANGE_ME
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

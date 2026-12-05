@@ -13,11 +13,11 @@ repos:
         files: ^(app|mock-pg)/
 
   # terraform fmt: Windows에서도 동작하도록 로컬 terraform 실행 파일을 그대로 씀
+  # 커밋하는 .tf 파일만 검사 (git이 무시하는 terraform.tfvars는 건드리지 않음)
   - repo: local
     hooks:
       - id: terraform-fmt
         name: terraform fmt
-        entry: terraform fmt -recursive -check terraform/
+        entry: terraform fmt -check
         language: system
         files: \.tf$
-        pass_filenames: false

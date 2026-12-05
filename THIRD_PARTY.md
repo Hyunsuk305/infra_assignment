@@ -24,4 +24,5 @@
 | gitleaks | 8.30.1 (PC 설치본) / v8.21.2 (pre-commit 훅) | MIT | https://github.com/gitleaks/gitleaks | 개발 도구 (pre-commit, CI) |
 | ruff | 0.17.6 | MIT | https://github.com/astral-sh/ruff | 개발 도구 (pre-commit, CI) |
 | pre-commit | TBD | MIT | https://github.com/pre-commit/pre-commit | 개발 도구 |
-| Terraform | TBD | BUSL-1.1 | https://github.com/hashicorp/terraform | 개발 도구 (수정 없이 사용) |
+| Terraform | 1.17.1 | BUSL-1.1 | https://github.com/hashicorp/terraform | 개발 도구 (수정 없이 사용) |
+| Terraform CloudStack Provider (`cloudstack/cloudstack`) | 0.7.0 | Apache-2.0 | https://github.com/apache/cloudstack-terraform-provider | Terraform provider (수정 없이 사용) |
