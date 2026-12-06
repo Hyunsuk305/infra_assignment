@@ -26,3 +26,7 @@
 | pre-commit | TBD | MIT | https://github.com/pre-commit/pre-commit | 개발 도구 |
 | Terraform | 1.17.1 | BUSL-1.1 | https://github.com/hashicorp/terraform | 개발 도구 (수정 없이 사용) |
 | Terraform CloudStack Provider (`cloudstack/cloudstack`) | 0.7.0 | Apache-2.0 | https://github.com/apache/cloudstack-terraform-provider | Terraform provider (수정 없이 사용) |
+| tflint | 0.66.0 (ruleset.terraform 0.17.0 내장) | MPL-2.0 | https://github.com/terraform-linters/tflint | 개발 도구 (정적 분석) |
+| Trivy | 0.77.0 | Apache-2.0 | https://github.com/aquasecurity/trivy | 개발 도구 (`trivy config`) |
+| Docker Engine (`docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-compose-plugin`, download.docker.com 저장소) | TBD | Apache-2.0 | https://github.com/moby/moby | 서버 (cloud-init으로 설치, 수정 없이 사용) |
+| node_exporter (`prom/node-exporter`) | TBD | Apache-2.0 | https://github.com/prometheus/node_exporter | 서버 (컨테이너, 수정 없이 사용) |

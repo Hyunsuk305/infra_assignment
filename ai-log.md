@@ -69,3 +69,62 @@
 - 참고: 요청에 적힌 "SCOPE.md 2.0"은 현재 docs/SCOPE.md에 없음 (요청에 적힌 자원 목록대로 작성). 템플릿·티어 offering 이름은 아직 미정이라 tfvars.example에 CHANGE_ME
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-06] Phase 3 - 전체 Terraform (terraform/, entry_mode="direct")
+- 맡긴 일: SCOPE.md + PLAN.md 6장 기준으로 VPC 1 + 티어 3(public/app/db) + 티어별 Network ACL + VM 4대(bastion, app×app_count, db-1) + 데이터 디스크 2 + 공인 IP 2(bastion 22·3000·8080, 진입점 443 direct/lb) + cloud-init(Docker, PostgreSQL 17). fmt·validate 후 tflint·trivy 첫 실행 결과만 보고하고 멈춤
+- AI가 만든 것: `terraform/` (versions.tf, providers.tf, variables.tf, network.tf, acl.tf, compute.tf, storage.tf, entry.tf, outputs.tf, terraform.tfvars.example, .terraform.lock.hcl, cloud-init/docker.yaml.tftpl, cloud-init/db.yaml.tftpl), `THIRD_PARTY.md`(tflint, Trivy, Docker Engine)
+- 정한 것:
+  - entry_mode 값은 요청대로 "direct" / "lb"(cloudstack_loadbalancer_rule). SCOPE.md 2.2의 "vip"(keepalived)와 다름
+  - app 443 출발지: admin_cidrs + webhook_source_cidrs(기본 public 티어 10.10.1.0/24)
+  - egress: VPC 안은 항상 허용, 외부(0.0.0.0/0)는 bootstrap_egress_open = true일 때만. public 티어는 진입점 공인 IP 443으로 나가는 규칙 추가 (Mock PG 웹훅)
+  - 사설 IP 고정: bastion .1.10, app-N .2.(10+N), db-1 .3.11
+  - 데이터 디스크 포맷·마운트는 Phase 4 스크립트로 미룸
+- 실행한 검증: `terraform fmt -check` 통과, `terraform validate` 통과 (경고 0), tflint 0.66.0 문제 0건, trivy 0.77.0 `trivy config terraform/` 문제 0건 (root, smoke 모두)
+- 참고: 템플릿 이름은 요청에 `<smoke에 쓴 이름>`으로 와서 CHANGE_ME로 둠. trivy에는 CloudStack 자원 검사 규칙이 거의 없어 0건이 "안전하다"는 뜻은 아님
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-06] Phase 3 - 학교 방화벽 허용 목록 대응 (cloud-init Docker 공식 저장소만, 이미지 오프라인 반입)
+- 맡긴 일: cloud-init이 apt(Ubuntu 미러)에서 멈춤 → 학교 방화벽이 허용 목록 방식(download.docker.com, get.docker.com만 열림)임을 사람이 확인. cloud-init을 Docker 공식 저장소만 쓰게 바꾸고, db-1도 Docker만 설치(PostgreSQL은 postgres:17 컨테이너), 이미지 반입 스크립트 초안 작성, SCOPE.md에 제약과 결정 기록
+- AI가 만든 것: `terraform/cloud-init/docker.yaml.tftpl`, `terraform/cloud-init/db.yaml.tftpl`, `terraform/compute.tf`(db에도 ssh_user 전달), `scripts/load-images.ps1`, `docs/SCOPE.md`(1장 표, 2.1, 2.4 추가), `THIRD_PARTY.md`(Docker CE 패키지, node_exporter)
+- 정한 것:
+  - Ubuntu 24.04는 기본 저장소가 `sources.list.d/ubuntu.sources`라서 `Dir::Etc::sourcelist`만으로는 부족 → `Dir::Etc::sourceparts=-`, `APT::Get::List-Cleanup=0`도 함께 사용. install에도 같은 옵션
+  - `--no-install-recommends`(받을 수 없는 추천 패키지 제외), `DPkg::Lock::Timeout=300`(부팅 직후 apt-daily 잠금 대기)
+  - load-images.ps1: 외부 이미지 태그는 임시로 latest/lts, Phase 4에서 고정 필요(【확인 필요】 표시)
+- 앞선 원인 분석: ACL은 bootstrap 때 protocol all로 열려 있어 80·53도 허용 상태였음. 80만 실패한 원인은 VPC 밖(학교 방화벽)
+- 실행한 검증: `terraform fmt -check` 통과, `terraform validate` 통과, cloud-init 템플릿을 별도 폴더에서 렌더링해 `$${...}` 이스케이프 확인, load-images.ps1 PowerShell 구문 검사 오류 0 (실행은 안 함)
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-06] Phase 3 - VPC 내부 ICMP 허용 (SSH KEXINIT 끊김, MTU 의심)
+- 맡긴 일: bastion → app-1 SSH가 KEXINIT 직후 끊김(curve25519-sha256이면 접속됨). VPC 내부 ICMP를 모든 티어에 허용하고, 필요하면 MTU 낮추는 방법 제안
+- AI가 만든 것: `terraform/acl.tf` (모든 티어 ingress rule 400: icmp type/code -1, 출발지 vpc_cidr)
+- 정한 것: egress는 기존 `inside vpc`(protocol all, vpc_cidr)에 ICMP가 이미 포함되어 추가하지 않음. MTU 낮추기(cloud-init bootcmd + Docker daemon.json mtu)는 제안만 하고 적용 안 함
+- 실행한 검증: `terraform fmt -check` 통과, `terraform validate` 통과
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-06] Phase 3 - VM MTU 1450 (PMTUD 블랙홀 대응)
+- 맡긴 일: ping 결과 1450 성공·1500 무응답(블랙홀) 확인 → 두 cloud-init 템플릿에 MTU 1450 반영(bootcmd로 매 부팅 NIC MTU, Docker daemon.json mtu), SCOPE.md 2.4에 기록
+- AI가 만든 것: `terraform/cloud-init/docker.yaml.tftpl`, `terraform/cloud-init/db.yaml.tftpl`, `docs/SCOPE.md`(2.4 제목 변경, "VM 사이 경로 MTU 1450" 표 추가)
+- 정한 것: daemon.json에 `"mtu": 1450`에 더해 `default-network-opts`(bridge mtu 1450)도 넣음. `mtu`는 기본 docker0에만 적용되고 compose가 만드는 네트워크에는 적용되지 않기 때문
+- 실행한 검증: `terraform fmt -check` 통과, `terraform validate` 통과, 두 템플릿을 렌더링해 YAML·daemon.json(JSON) 파싱 확인
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-06] Phase 3 - ACL 맨 끝 deny 규칙 (CloudStack egress 기본 허용 차단)
+- 맡긴 일: bootstrap 규칙 제거 후에도 app VM에서 외부(download.docker.com) 200 → CloudStack이 규칙에 안 걸린 egress를 기본 허용. 티어 3개 ruleset 끝에 egress·ingress deny all 추가
+- AI가 만든 것: `terraform/acl.tf` (rule 900 egress deny 0.0.0.0/0 all, rule 910 ingress deny 0.0.0.0/0 all, allow 규칙 수 precondition)
+- 정한 것: 번호 순서 ingress allow 10~390 < ICMP 400 < egress allow 500~890(bootstrap 510, webhook to entry 510/520) < deny 900·910. 번호가 겹치지 않도록 lifecycle precondition(티어별 allow 39개 이하) 추가
+- 실행한 검증: `terraform fmt -check`(.tf 파일) 통과, `terraform validate` 통과, tflint 0건, trivy 0건
+- 참고: `terraform fmt -check .`(폴더 전체)는 사람이 만든 terraform/terraform.tfvars 줄 맞춤 때문에 exit 3 (파일은 열지 않음)
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-06] Phase 3 - 오늘 작업 정리·커밋 (SCOPE.md 2.4 보강)
+- 맡긴 일: 오늘 Phase 3 변경(전체 Terraform, 방화벽 대응 cloud-init, ICMP·MTU, ACL deny)을 커밋·push. CloudStack ACL이 규칙에 안 걸린 egress를 기본 허용한다는 내용을 SCOPE.md 2.4에 추가
+- AI가 만든 것: `docs/SCOPE.md`(2.4 "Network ACL 기본 동작"), 커밋
+- 실행한 검증: gitleaks no leaks, 커밋 대상에 tfvars·tfstate·.terraform 없음 확인, pre-commit 훅 통과
+- 참고: `bootstrap_egress_open` 값 변경은 사람의 terraform.tfvars에서 한 것이라 커밋 대상 아님 (코드의 기본값은 false 그대로)
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

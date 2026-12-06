@@ -1,0 +1,50 @@
+#cloud-config
+# bastion, app 공통: Docker Engine + Compose 플러그인 설치
+#
+# 학교 방화벽이 허용 목록 방식이라 Ubuntu 저장소는 쓸 수 없습니다 (docs/SCOPE.md 2.4).
+# Docker 공식 저장소(download.docker.com)만 읽도록 apt 옵션을 줍니다.
+# 외부 통신이 필요하므로 bootstrap_egress_open = true 상태에서 처음 부팅해야 합니다.
+hostname: ${hostname}
+timezone: Asia/Seoul
+ssh_pwauth: false
+disable_root: true
+
+# VM 사이 경로 MTU가 1450이고 ICMP "Fragmentation Needed"가 오지 않음(블랙홀, SCOPE.md 2.4).
+# 부팅할 때마다 NIC MTU를 1450으로 맞춥니다.
+bootcmd:
+  - for n in /sys/class/net/e*; do ip link set dev "$(basename "$n")" mtu 1450; done
+
+write_files:
+  # mtu: 기본 bridge(docker0), default-network-opts: compose가 만드는 bridge 네트워크
+  - path: /etc/docker/daemon.json
+    content: |
+      {
+        "mtu": 1450,
+        "default-network-opts": { "bridge": { "com.docker.network.driver.mtu": "1450" } }
+      }
+  - path: /usr/local/sbin/hb-install-docker.sh
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      set -euxo pipefail
+      # docker.list만 읽고, sources.list.d의 Ubuntu 저장소(ubuntu.sources)는 읽지 않음
+      APT_OPTS=(
+        -o Dir::Etc::sourcelist=sources.list.d/docker.list
+        -o Dir::Etc::sourceparts=-
+        -o APT::Get::List-Cleanup=0
+        -o DPkg::Lock::Timeout=300
+      )
+      install -m 0755 -d /etc/apt/keyrings
+      curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+      chmod a+r /etc/apt/keyrings/docker.asc
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+        > /etc/apt/sources.list.d/docker.list
+      apt-get "$${APT_OPTS[@]}" update
+      DEBIAN_FRONTEND=noninteractive apt-get "$${APT_OPTS[@]}" install -y --no-install-recommends \
+        docker-ce docker-ce-cli containerd.io docker-compose-plugin
+      systemctl enable --now docker
+      usermod -aG docker ${ssh_user}
+      touch /var/lib/cloud/hb-bootstrap-done
+
+runcmd:
+  - /usr/local/sbin/hb-install-docker.sh

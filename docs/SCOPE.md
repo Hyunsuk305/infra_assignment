@@ -17,6 +17,7 @@
 | S4 | 키 유출 + 위조 + egress 비콘 | 키 유출 + 위조 웹훅. **egress 비콘 제외** |
 | 측정 | M1~M10 | M6(동기/비동기 복제 비교) 제외 |
 | 시연 영상 | 권장 | 제외 (시간 남으면) |
+| 서버 설치 | cloud-init으로 apt 설치 (Docker, PGDG PostgreSQL) | **Docker 공식 저장소만** 사용, 이미지는 PC에서 `docker save` → VM에서 `docker load` (2.4, 12/6 추가) |
 
 앱 코드(Phase 1~2)는 바꾸지 않습니다. `DB_HOSTS=db-1` 한 개로 동작하고, 멀티 호스트 DSN은 그대로 둡니다.
 
@@ -27,7 +28,7 @@
 |---|---|---|
 | bastion | SSH 관문, Mock PG, k6, Prometheus·Grafana, 백업 저장소(볼륨) | 2 vCPU / 4GB |
 | app-1, app-2 | HAProxy + api + worker (Docker Compose) | 2 vCPU / 2~4GB |
-| db-1 | PostgreSQL 17 (Docker 또는 패키지), 데이터 볼륨 | 2 vCPU / 4GB |
+| db-1 | PostgreSQL 17 (`postgres:17` 컨테이너, 2.4), 데이터 볼륨 | 2 vCPU / 4GB |
 
 서브넷 3개(Public / App / DB)와 보안 그룹 원칙은 PLAN.md 3.3을 그대로 따릅니다. DB 5432는 App 서브넷에서만, 백업용으로 bastion에서만 추가 허용합니다.
 
@@ -42,6 +43,40 @@
 
 ### 2.3 확장 증거
 `app_count`(기본 2)를 3으로 바꾼 `terraform plan` 결과를 캡처합니다(② 부하 분산·확장). apply까지는 하지 않아도 됩니다.
+
+### 2.4 학교 클라우드 네트워크 제약: 방화벽 허용 목록, MTU 1450 (12/6 확인)
+
+#### 방화벽 허용 목록
+VM에서 밖으로 나가는 통신은 학교 방화벽이 **허용 목록 방식**으로 막습니다. VPC의 Network ACL(`bootstrap_egress_open = true`)을 열어도 아래 "막힘"은 쓸 수 없습니다.
+
+| 구분 | 대상 |
+|---|---|
+| 열림 | `https://download.docker.com`, `https://get.docker.com` |
+| 막힘 | Ubuntu 미러 전부 (HTTP는 403), Docker Hub(`registry-1.docker.io`), GitHub, `apt.postgresql.org`, PyPI |
+
+결정:
+| 항목 | 방법 |
+|---|---|
+| Docker 설치 | cloud-init에서 Docker 공식 apt 저장소만 사용 (`docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-compose-plugin`). `apt-get`은 `-o Dir::Etc::sourcelist=sources.list.d/docker.list -o Dir::Etc::sourceparts=-`로 `docker.list`만 읽음. `get.docker.com` 스크립트는 Ubuntu 저장소도 업데이트하므로 쓰지 않음 |
+| PostgreSQL 17 | 패키지(PGDG) 대신 `postgres:17` 컨테이너로 db-1에서 실행 |
+| 이미지 | PC에서 build/pull → `docker save` → bastion 경유 `scp` → VM에서 `docker load` (`scripts/load-images.ps1`). 앱 이미지는 VM에서 pip을 못 쓰므로 PC에서 빌드 |
+| 그 외 Ubuntu 패키지 | 설치하지 않음. 필요한 도구(pg_dump, k6 등)는 컨테이너로 실행 |
+
+리포트에는 "제약: 외부 허용 목록 → 대응: 이미지 오프라인 반입"으로 적고, 상용화 시 사내 레지스트리·apt 미러(프록시)를 두는 방안을 대안으로 비교합니다.
+
+#### VM 사이 경로 MTU 1450 (PMTUD 블랙홀)
+| 항목 | 내용 |
+|---|---|
+| 증상 | bastion → app-1 SSH가 KEXINIT 직후 끊김. `KexAlgorithms=curve25519-sha256`(키 교환 패킷이 작음)이면 접속됨 |
+| 확인 | VPC 내부 ICMP 허용 후 `ping -M do`: 1450바이트(-s 1422) 성공, 1500바이트(-s 1472) 응답 없이 100% 손실 → 경로 MTU 1450, "Fragmentation Needed"도 오지 않음(블랙홀) |
+| 원인(추정) | VM 사이 통신이 터널(VXLAN 등)로 포장되어 약 50바이트가 줄어드는데, VM NIC는 1500으로 설정됨 |
+| 결정 | cloud-init `bootcmd`로 부팅할 때마다 NIC MTU 1450. Docker는 `/etc/docker/daemon.json`의 `"mtu": 1450`(docker0)과 `default-network-opts`(compose bridge 네트워크)로 1450 |
+| ACL | 진단용으로 VPC 내부(10.10.0.0/16) ICMP를 모든 티어 ingress에 허용 (`acl.tf` rule 400) |
+
+리포트 "트러블슈팅"에 증상 → 가설 → 확인(ping 크기 비교) → 조치 순서로 적습니다.
+
+#### Network ACL 기본 동작
+- CloudStack VPC Network ACL은 **규칙에 걸리지 않은 egress를 기본으로 허용**합니다 (bootstrap 허용 규칙을 지워도 app VM에서 `download.docker.com`이 200으로 나감, 12/6 확인). 그래서 티어마다 맨 끝에 `deny 0.0.0.0/0 all` 규칙을 둡니다 (egress 900, ingress 910, `acl.tf`).
 
 ## 3. 백업·복구
 | 항목 | 내용 |
