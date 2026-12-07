@@ -31,13 +31,13 @@ $BuildImages = [ordered]@{
     "hookbook-mockpg:dev" = "mock-pg"  # Mock PG + 가상 쇼핑몰
 }
 
-# 받아 오는 이미지 【확인 필요】 Phase 4에서 쓸 버전으로 태그를 고정하세요 (지금 latest는 임시)
-$PostgresImage   = "postgres:17"
-$HaproxyImage    = "haproxy:lts"
-$NodeExporter    = "prom/node-exporter:latest"
-$PrometheusImage = "prom/prometheus:latest"
-$GrafanaImage    = "grafana/grafana:latest"
-$K6Image         = "grafana/k6:latest"
+# 받아 오는 이미지 (12/7 고정. config/*/docker-compose.yml의 태그와 같아야 함)
+$PostgresImage   = "postgres:17.12"
+$HaproxyImage    = "haproxy:3.4.9"              # 12/7 기준 lts 태그와 같은 이미지
+$NodeExporter    = "prom/node-exporter:v1.13.1"
+$PrometheusImage = "prom/prometheus:v3.16.0"
+$GrafanaImage    = "grafana/grafana:13.3.2"
+$K6Image         = "grafana/k6:1.8.3"           # 2.x는 스크립트 문법 변경 가능성이 있어 1.x 사용
 
 # VM별로 넣을 이미지
 $Plan = [ordered]@{

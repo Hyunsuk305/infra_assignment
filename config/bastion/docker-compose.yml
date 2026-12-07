@@ -1,0 +1,75 @@
+# bastion: mock-pg(가상 쇼핑몰 + 웹훅 송신) + prometheus + grafana + node-exporter
+# 이미지는 scripts/load-images.ps1로 미리 넣음 (pull_policy: never)
+# 8080(Mock PG)·3000(Grafana)·9090(Prometheus)은 127.0.0.1에만 열고 SSH 터널로 접속합니다 (README "VM 화면 접속")
+name: hookbook
+
+services:
+  mock-pg:
+    image: hookbook-mockpg:dev
+    pull_policy: never
+    restart: unless-stopped
+    networks: [hb]
+    environment:
+      # 웹훅은 진입점 공인 IP의 443으로 (haproxy가 TLS 종료)
+      WEBHOOK_URLS: https://${ENTRY_PUBLIC_IP:?ENTRY_PUBLIC_IP 필요 (terraform output entry_public_ip)}/webhooks/payments
+      WEBHOOK_KEY_ID: ${MOCKPG_KEY_ID:-k1}
+      WEBHOOK_SECRET: ${MOCKPG_SECRET:?MOCKPG_SECRET 필요 (app WEBHOOK_SECRETS의 같은 키 값)}
+      # 자체 서명 인증서를 신뢰하도록 지정 (httpx가 SSL_CERT_FILE을 읽음)
+      SSL_CERT_FILE: /certs/hb.crt
+    volumes:
+      - mockpg:/data
+      - ./tls/hb.crt:/certs/hb.crt:ro
+    # 가상 쇼핑몰 화면과 Mock PG API (SSH 터널 전용)
+    ports: ["127.0.0.1:8080:8443"]
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    pull_policy: never
+    restart: unless-stopped
+    networks: [hb]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    # Grafana는 같은 네트워크에서 http://prometheus:9090으로 접속. 사람은 SSH 터널로만
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    pull_policy: never
+    restart: unless-stopped
+    networks: [hb]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD 필요}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # 외부 인터넷이 막혀 있으므로 업데이트 확인·사용 통계 전송을 끔
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"]  # SSH 터널 전용
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    pull_policy: never
+    restart: unless-stopped
+    network_mode: host  # VM의 9100. Prometheus가 10.10.1.10:9100으로 수집
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+
+networks:
+  hb:
+    driver_opts:
+      com.docker.network.driver.mtu: "1450"  # docs/SCOPE.md 2.4
+
+volumes:
+  mockpg:
+  prometheus:
+  grafana:

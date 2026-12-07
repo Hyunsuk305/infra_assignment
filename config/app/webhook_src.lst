@@ -1,0 +1,2 @@
+# /webhooks를 보낼 수 있는 출발지 (terraform webhook_source_cidrs와 맞춤). 한 줄에 하나
+10.10.1.0/24

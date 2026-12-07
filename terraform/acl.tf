@@ -1,6 +1,6 @@
 # 티어별 Network ACL. 여기 적지 않은 트래픽은 막힙니다.
 #
-#   public : 관리 PC(admin_cidrs) → 22, 3000(Grafana), 8080(가상 쇼핑몰)
+#   public : 관리 PC(admin_cidrs) → 22 (Mock PG·Grafana·Prometheus는 SSH 터널, docs/SCOPE.md 2.5)
 #   app    : 관리 PC·웹훅 대역 → 443(진입점), public 티어 → 22, 9100, 8000, 8001, 8405
 #   db     : app 티어 → 5432, public 티어 → 22, 5432(백업), 9100
 #   공통   : VPC 안(vpc_cidr) → ICMP 전체 (ping, Path MTU Discovery)
@@ -13,16 +13,17 @@ locals {
   ingress = {
     public = [
       { port = "22", cidrs = var.admin_cidrs, desc = "ssh from admin" },
-      { port = "3000", cidrs = var.admin_cidrs, desc = "grafana from admin" },
-      { port = "8080", cidrs = var.admin_cidrs, desc = "shop from admin" },
     ]
     app = [
-      { port = "443", cidrs = concat(var.admin_cidrs, var.webhook_source_cidrs), desc = "entry https" },
+      # 443을 출발지별로 나눔: CIDR 두 개를 한 규칙에 묶었을 때 bastion 쪽만 적용되지 않음 (12/7 시험)
+      { port = "443", cidrs = var.admin_cidrs, desc = "entry https from admin" },
       { port = "22", cidrs = local.pub, desc = "ssh from bastion" },
       { port = "9100", cidrs = local.pub, desc = "node_exporter" },
       { port = "8000", cidrs = local.pub, desc = "api metrics" },
       { port = "8001", cidrs = local.pub, desc = "worker metrics" },
       { port = "8405", cidrs = local.pub, desc = "haproxy metrics" },
+      # num: 다른 규칙 번호가 밀리지 않도록 직접 지정 (10번 바로 뒤)
+      { port = "443", cidrs = var.webhook_source_cidrs, desc = "entry https from webhook", num = 15 },
     ]
     db = [
       { port = "5432", cidrs = [var.tier_cidrs.app], desc = "postgres from app" },
@@ -64,7 +65,7 @@ resource "cloudstack_network_acl_ruleset" "tier" {
   dynamic "rule" {
     for_each = local.ingress[each.key]
     content {
-      rule_number  = 10 + rule.key * 10
+      rule_number  = try(rule.value.num, 10 + rule.key * 10)
       description  = rule.value.desc
       action       = "allow"
       traffic_type = "ingress"

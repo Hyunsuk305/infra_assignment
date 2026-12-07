@@ -1,0 +1,11 @@
+# Grafana가 시작할 때 Prometheus 데이터 소스를 자동 등록 (대시보드는 Phase 5에서 추가)
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

@@ -43,7 +43,7 @@ variable "network_offering" {
 
 # --- 접근 제어 ---
 variable "admin_cidrs" {
-  description = "관리 접속 출발지 (VPN 연결한 내 PC). bastion 22·3000·8080, 진입점 443"
+  description = "관리 접속 출발지 (VPN 연결한 내 PC). bastion 22, 진입점 443"
   type        = list(string)
 
   validation {

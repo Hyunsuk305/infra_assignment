@@ -1,5 +1,5 @@
 # 공인 IP 2개
-#   bastion IP : 22, 3000, 8080 → bastion
+#   bastion IP : 22 → bastion (8080·3000·9090은 SSH 터널로 접속, docs/SCOPE.md 2.5)
 #   앱 IP      : 443 → entry_mode="direct"면 app-1만 (포트 포워딩)
 #                       entry_mode="lb"면 모든 app (CloudStack 로드 밸런서)
 
@@ -13,7 +13,7 @@ resource "cloudstack_port_forward" "bastion" {
   ip_address_id = cloudstack_ipaddress.bastion.id
 
   dynamic "forward" {
-    for_each = [22, 3000, 8080]
+    for_each = [22]
     content {
       protocol           = "tcp"
       private_port       = forward.value

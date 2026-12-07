@@ -77,6 +77,15 @@ VM에서 밖으로 나가는 통신은 학교 방화벽이 **허용 목록 방�
 
 #### Network ACL 기본 동작
 - CloudStack VPC Network ACL은 **규칙에 걸리지 않은 egress를 기본으로 허용**합니다 (bootstrap 허용 규칙을 지워도 app VM에서 `download.docker.com`이 200으로 나감, 12/6 확인). 그래서 티어마다 맨 끝에 `deny 0.0.0.0/0 all` 규칙을 둡니다 (egress 900, ingress 910, `acl.tf`).
+- CloudStack ACL은 **규칙 하나에 CIDR을 여러 개 넣으면 일부가 적용되지 않습니다** (app 443 규칙에 `10.10.1.0/24,10.0.0.10/32`를 묶었더니 PC는 되고 bastion은 SYN이 app-1에 도착하지 않음, 12/7 확인). → **규칙당 CIDR 하나**로 씁니다 (app 443: 10번 admin, 15번 webhook). `admin_cidrs`·`webhook_source_cidrs`에 값을 2개 이상 넣을 때도 규칙을 나눠야 합니다.
+
+### 2.5 VM 배포 결정 (12/7, Phase 4)
+| 항목 | 결정 | 이유 |
+|---|---|---|
+| TLS 인증서 | **PC에서 생성** (`scripts/deploy.ps1`이 openssl로 자체 서명, SAN = 진입점 공인 IP, 30일). 인증서+개인키는 `.deploy/tls/`(커밋 금지) → app-1·app-2에는 pem, bastion에는 인증서만 | ① app-1·app-2가 **같은 인증서**를 써야 진입점이 옮겨 가도(S1) 클라이언트 쪽 신뢰가 유지됨. VM마다 따로 만들면 서로 다른 인증서가 됨 ② Mock PG(bastion)가 그 인증서를 **신뢰 목록(`SSL_CERT_FILE`)** 에 넣어야 하므로, 인증서 원본이 한곳에 있어야 함 ③ VM에는 외부 인터넷이 없어 공인 인증서(ACME)를 받을 수 없음. PLAN.md 7장의 "개인키는 VM에서 생성"과 다르며 12/7 승인됨 |
+| bastion 화면 포트 | Mock PG 8080, Grafana 3000, Prometheus 9090은 VM의 `127.0.0.1`에만 바인딩, PC에서 **SSH 터널**로 접속 (README "VM 화면 접속") | 포트 포워딩·ACL을 새로 열지 않아 외부 노출 면을 줄임. 접속 인증은 SSH 키로 대신함. 그래서 Terraform의 bastion 포트 포워딩과 ACL은 **22번만** 남김 (3000·8080 제거, PLAN.md 3.3의 "VPN → bastion 22, 3000, 8080"을 대신함) |
+| 이미지 | 태그 고정(THIRD_PARTY.md "컨테이너 이미지"), compose는 `pull_policy: never`, VM에서 빌드하지 않음 | 2.4 방화벽 허용 목록 |
+| 시크릿 | PC의 `.deploy/hb-<호스트>.env` → VM `/srv/hookbook/.env`(600) | 저장소에는 `.env.example`만 |
 
 ## 3. 백업·복구
 | 항목 | 내용 |

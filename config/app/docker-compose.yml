@@ -1,0 +1,61 @@
+# app-1, app-2 공통: haproxy + api + worker + node-exporter
+# 배포: scripts/deploy.ps1 → VM의 /srv/hookbook/에 이 파일과 .env가 올라감
+# VM은 외부 인터넷이 막혀 있으므로 이미지는 scripts/load-images.ps1로 미리 넣고(pull_policy: never), 빌드하지 않습니다.
+name: hookbook
+
+x-app: &app
+  image: hookbook-app:dev
+  pull_policy: never
+  restart: unless-stopped
+  networks: [hb]
+  environment:
+    NODE_NAME: ${NODE_NAME:?NODE_NAME 필요 (app-1 또는 app-2)}
+    DB_HOSTS: ${DB_HOSTS:-10.10.3.11}
+    DB_NAME: hookbook
+    DB_USER: hb_app
+    DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD 필요}
+    WEBHOOK_SECRETS: ${WEBHOOK_SECRETS:?WEBHOOK_SECRETS 필요}
+    ADMIN_API_KEY: ${ADMIN_API_KEY:?ADMIN_API_KEY 필요}
+    PROCESSING_MODE: ${PROCESSING_MODE:-async}
+    VERIFY_WITH_PG: ${VERIFY_WITH_PG:-false}
+    MOCK_PG_BASE_URL: ${MOCK_PG_BASE_URL:-http://10.10.1.10:8080}
+
+services:
+  api:
+    <<: *app
+    # 8000: haproxy(양쪽 app)와 Prometheus(bastion)가 접속. ACL로 public 티어만 허용
+    ports: ["8000:8000"]
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "hookbook.worker"]
+    ports: ["8001:8001"]  # 워커 /metrics
+
+  haproxy:
+    image: haproxy:3.4.9
+    pull_policy: never
+    restart: unless-stopped
+    networks: [hb]
+    # haproxy 이미지는 root가 아니므로 컨테이너 안에서는 8443을 쓰고 VM의 443에 연결
+    ports: ["443:8443", "8405:8405"]
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./admin_src.lst:/usr/local/etc/haproxy/admin_src.lst:ro
+      - ./webhook_src.lst:/usr/local/etc/haproxy/webhook_src.lst:ro
+      - ./tls/hb.pem:/usr/local/etc/haproxy/tls/hb.pem:ro
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    pull_policy: never
+    restart: unless-stopped
+    network_mode: host  # VM의 9100에서 바로 수집
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+
+networks:
+  hb:
+    # VM 사이 경로 MTU가 1450 (docs/SCOPE.md 2.4). daemon.json 설정과 별개로 여기서도 고정
+    driver_opts:
+      com.docker.network.driver.mtu: "1450"

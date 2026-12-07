@@ -128,3 +128,95 @@
 - 참고: `bootstrap_egress_open` 값 변경은 사람의 terraform.tfvars에서 한 것이라 커밋 대상 아님 (코드의 기본값은 false 그대로)
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-07] Phase 4 - VM 배포 파일과 스크립트 (이미지 오프라인 반입)
+- 맡긴 일: SCOPE.md 기준 Phase 4. 외부 인터넷이 막힌 VM에 save→scp→load로만 이미지 반입(pull_policy: never, VM 빌드 없음), 이미지 태그 고정, 역할별 compose·.env.example, scripts/deploy.ps1(scp + docker compose up -d), DB는 db-1(10.10.3.11), Mock PG 웹훅은 진입점 공인 IP 443, 시크릿은 VM별 .env만, 컨테이너 MTU 1450 확인
+- AI가 만든 것:
+  - `config/app/` (docker-compose.yml, haproxy.cfg, admin_src.lst, webhook_src.lst, .env.example)
+  - `config/db/` (docker-compose.yml, pg_hba.conf, .env.example), `config/common/mount-data-disk.sh`
+  - `config/bastion/` (docker-compose.yml, .env.example), `config/monitoring/` (prometheus.yml, grafana datasource 프로비저닝)
+  - `scripts/deploy.ps1`, `scripts/load-images.ps1`(태그 고정), `.gitignore`(.deploy/), `THIRD_PARTY.md`(버전)
+- 정한 것:
+  - 이미지 태그(사람 승인): postgres:17.12, haproxy:3.4.9(lts와 같은 digest), prom/node-exporter:v1.13.1, prom/prometheus:v3.16.0, grafana/grafana:13.3.2, grafana/k6:1.8.3
+  - TLS: deploy.ps1이 PC에서 openssl로 자체 서명 인증서 생성(SAN = 진입점 IP), `.deploy/tls/`(커밋 금지). PLAN 7장의 "개인키는 VM에서 생성"과 다름 → app 2대가 같은 인증서를 써야 하고 Mock PG가 신뢰해야 해서 PC에서 한 번 만듦
+  - Mock PG는 `SSL_CERT_FILE`로 자체 서명 인증서를 신뢰 (httpx 0.28.1이 이 환경 변수를 읽는 것을 소스에서 확인)
+  - haproxy: 컨테이너 8443 → VM 443, 개인키 소유자 uid 99(공식 Dockerfile에서 확인), 백엔드는 양쪽 app api(:8000), /readyz 2초
+  - 시크릿 파일 위치: `.deploy/hb-<호스트>.env` (gitignore), VM에는 `/srv/hookbook/.env`(600)
+  - 데이터 디스크: mount-data-disk.sh가 비어 있을 때만 ext4 포맷 (파티션 있는 장치·다른 파일시스템은 거부). 기본 장치 /dev/vdb
+  - pg_hba: app 티어 → hb_app, public 티어 → hb_readonly(백업)만
+  - MOCK_PG_BASE_URL은 http://10.10.1.10:8080 (S4에서 ACL 추가 필요)
+- 실행한 검증: `docker compose config` 3개 통과(.env 인라인 주석 처리·pull_policy·mtu 1450 확인), PowerShell 구문 검사 2개 오류 0, ruff 통과, gitleaks no leaks. pytest는 5 passed / 21 errors — Docker Desktop이 시작되지 않아("unable to start") 테스트 DB가 없음 (앱 코드는 이번에 바꾸지 않음). 컨테이너 MTU와 `haproxy -c`도 같은 이유로 로컬 실행 확인 못 함
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-07] Phase 4 - 배포 보완 (TLS 결정 기록, bastion SSH 터널, node-exporter, 이미지 라이선스, 여러 DB 호스트 확인)
+- 맡긴 일: TLS를 PC에서 만드는 결정(사람 승인)의 이유 기록, bastion에 node-exporter 추가 + 수집 대상 등록, bastion 8080·3000·9090을 127.0.0.1에만 바인딩하고 SSH 터널 명령을 README에, app .env.example에 관리자 허용 IP 10.0.0.10/32(VPN NAT) 주석, 컨테이너 이미지를 THIRD_PARTY.md에, 앱이 psycopg 3 여러 호스트 형식을 받는지 확인(동작은 그대로)
+- AI가 만든 것: `config/bastion/docker-compose.yml`, `config/monitoring/prometheus.yml`, `config/app/.env.example`, `config/app/admin_src.lst`, `config/app/haproxy.cfg`, `README.md`("VM 화면 접속"), `THIRD_PARTY.md`("컨테이너 이미지" 표), `docs/SCOPE.md`(2.5 VM 배포 결정)
+- TLS를 PC에서 만드는 이유 (SCOPE.md 2.5):
+  1. app-1·app-2가 같은 인증서를 써야 진입점이 옮겨 가도(S1) 신뢰가 유지됨 (VM마다 만들면 서로 다른 인증서)
+  2. Mock PG가 그 인증서를 SSL_CERT_FILE로 신뢰해야 하므로 원본이 한곳에 있어야 함
+  3. VM에 외부 인터넷이 없어 공인 인증서(ACME)를 받을 수 없음
+  - PLAN.md 7장 "개인키는 VM에서 생성"과 다름. 12/7 사람이 승인
+- 정한 것:
+  - 관리자 허용 IP는 .env가 아니라 haproxy의 `admin_src.lst`에서 정하므로, .env.example에는 그 위치와 10.0.0.10/32가 필요하다는 주석을 달고 admin_src.lst에도 같은 주석
+  - SSH 터널의 PC 쪽 포트는 18080·13000·19090 (PC의 8080은 다른 프로그램이 쓰고 있던 적이 있음)
+  - Mock PG가 127.0.0.1에만 열려서 S4의 VERIFY_WITH_PG=true 때는 bastion compose 포트와 ACL을 함께 바꿔야 함 (.env.example 주석)
+  - haproxy: `option httplog`를 defaults에서 https frontend로 옮김 (metrics frontend의 "log format ignored" 경고 제거)
+- 여러 DB 호스트 확인: `app/hookbook/db.py`의 `build_conninfo`가 DB_HOSTS를 쉼표로 나눠 `host=a,b port=5432,5432 target_session_attrs=read-write`를 만듦. DB_HOSTS=10.10.3.11,10.10.3.12로 실제 생성 결과를 확인. 코드 수정 없이 내일 .env만 바꾸면 됨 (오늘은 db-1만)
+- 실행한 검증: ruff 통과, pytest 26 passed (테스트 DB 기동 후), gitleaks no leaks, `docker compose config` 통과(127.0.0.1 바인딩 확인), `haproxy -c`(3.4.9) 경고 0, `promtool check config` 통과, compose 네트워크(driver_opts mtu 1450)에서 컨테이너 eth0 MTU 1450 확인
+- 참고: Terraform의 bastion 포트 포워딩 3000·8080과 ACL 규칙은 이제 쓰지 않음 (그대로 둠)
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-07] Phase 4 - bastion 3000·8080 포트 포워딩·ACL 제거
+- 맡긴 일: SSH 터널로 바꾸면서 쓰지 않게 된 bastion 3000·8080 포트 포워딩과 public 티어 ACL 허용 규칙을 Terraform에서 지우기
+- AI가 만든 것: `terraform/entry.tf`(bastion 포워딩 22만), `terraform/acl.tf`(public ingress 22만), `terraform/outputs.tf`·`terraform/variables.tf`(설명 문구), `docs/SCOPE.md` 2.5(22번만 남긴다는 내용)
+- 실행한 검증: `terraform fmt -check`(.tf) 통과, `terraform validate` 통과, tflint 0건, trivy 0건
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-07] Phase 4 - 사례: VM 배포에서 DB 역할 초기화 누락
+- 맡긴 일: VM의 api가 DB에 접속하지 못함(`/readyz` → `{"db_writable":false}`, postgres 로그 `Role "hb_app" does not exist`, pg_hba 8번 줄 일치). 로컬과 같은 방식으로 역할·권한·스키마가 만들어지게 고치고, 이미 초기화된 데이터 폴더를 비우고 다시 초기화하는 절차 추가. 웹훅 미도착 확인 명령 정리
+- 증상 → 원인
+  - 사람의 가설: VM용 config/db compose에 초기화가 빠짐
+  - 실제: `config/db/docker-compose.yml`에는 로컬과 같은 init(`./sql` → `/hb-sql`, `initdb-local.sh` → `/docker-entrypoint-initdb.d`)이 이미 있었음. 빠진 것이 아니라 **첫 초기화가 실패했고, 재시작 때 건너뛴 것**으로 판단
+  - postgres 이미지는 init 스크립트가 실패해도 데이터 폴더를 남기고, `restart: unless-stopped`로 다시 뜰 때 "Database directory appears to contain a database; Skipping initialization"을 내고 init을 건너뜀 → hb_admin만 있고 hb_app·테이블이 없는 DB
+  - 로컬 재현: 001_init.sql 맨 앞을 일부러 깨뜨림 → 같은 로그, 역할은 hb_admin만 (VM 증상과 같음)
+  - VM에서 첫 실패의 정확한 이유는 확인 못 함 (첫 실행 로그 필요). 후보: scp로 올린 SQL 파일을 postgres(uid 999)가 읽지 못함, 첫 배포 중 디스크 마운트 전후 순서 문제 등
+- AI가 만든 것: `config/db/check-init.sh`(역할 2개·테이블 존재 확인, 최대 2분 대기, 실패 시 원인 확인 명령과 -ResetDb 안내), `scripts/deploy.ps1`(`-ResetDb`: RESET 입력 확인 → /srv/data 마운트 확인 → postgres 컨테이너 제거 → /srv/data/pgdata 비움 → 다시 초기화. db 배포 때 SQL·pg_hba 읽기 권한 보정, compose up 뒤 check-init.sh 자동 실행, 완료 문구를 SSH 터널 기준으로 수정)
+- 정한 것: init SQL(app/sql)은 로컬과 같은 파일을 그대로 씀 (로컬 동작을 바꾸지 않음). .env 변수는 이미 있는 HB_ADMIN/HB_APP/HB_READONLY_PASSWORD로 충분해서 늘리지 않음
+- 실행한 검증: 로컬에서 config/db와 같은 구성(postgres:17.12, 데이터만 named volume)으로 ① 정상 초기화 → check-init 통과 ② init 실패 → 재시작 시 "Skipping initialization", hb_admin만 남음 → check-init 실패(exit 1) ③ 데이터 삭제 후 재초기화 → 통과. deploy.ps1 구문 오류 0, ruff 통과, pytest 26 passed, gitleaks no leaks
+- 배운 점(초안): 컨테이너 DB의 init 훅은 "처음 한 번"만 돌기 때문에 실패가 조용히 묻힘 → 배포 뒤 역할·스키마를 직접 확인하는 단계가 필요
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-07] Phase 4 - app 443 ingress를 출발지별 두 규칙으로 분리 (bastion → app 443 차단)
+- 맡긴 일: bastion → app-1 443이 안 됨. 사람이 확인한 사실: app-1 tcpdump에 SYN 0개(nc timed out), 콘솔의 app ACL 10번 규칙 CIDR은 10.10.1.0/24,10.0.0.10/32, CIDR 하나인 22·8000 규칙은 bastion에서 되고 PC(10.0.0.10)에서는 443이 됨. → CloudStack VR이 CIDR 여러 개 묶인 규칙을 제대로 적용하지 못하는 것으로 보고, 시험 삼아 443을 admin_cidrs용·webhook_source_cidrs용 두 규칙으로 분리
+- 앞선 판단(AI): 사람이 처음 제안한 "bastion 티어 egress에 10.10.2.0/24 443 추가"는 기존 500번(inside vpc, all, 10.10.0.0/16)에 이미 포함되어 효과가 없다고 보고 적용하지 않음. 대신 app 티어 ingress와 SYN 도착 여부 확인을 제안 → SYN 미도착으로 VR의 ingress 쪽 문제로 좁혀짐
+- AI가 만든 것: `terraform/acl.tf` (app ingress 10번 = 443 admin_cidrs, 15번 = 443 webhook_source_cidrs. `num`으로 번호를 직접 지정해 다른 규칙 번호 20~60은 그대로 유지)
+- 다른 티어 점검: 지금 CIDR을 두 개 이상 묶은 규칙은 app 443 하나뿐이었음. 단 `admin_cidrs`가 목록 변수라 값을 2개 이상 넣으면 public 22·app 443(admin) 규칙도 여러 CIDR이 됨
+- 실행한 검증: `terraform fmt -check`(.tf) 통과, `terraform validate` 통과, tflint 0건, trivy 0건, 번호 계산식을 별도 폴더에서 평가해 10·15·20~60 확인
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-07] 사례 1 - VM DB 초기화: init SQL 읽기 권한 거부
+- 증상: VM의 api `/readyz` → `{"db_writable":false}`. db-1 로그 `password authentication failed for user "hb_app"` / `Role "hb_app" does not exist`
+- 처음 가설(사람): VM용 config/db compose에 역할·스키마 초기화가 빠짐 → 확인해 보니 init 설정(`./sql` → `/hb-sql`, `initdb-local.sh`)은 로컬과 같게 들어 있었음
+- 확인된 원인: 첫 초기화 때 postgres 컨테이너(uid 999)가 scp로 올린 SQL 파일을 읽지 못함(권한 거부) → init 스크립트 실패 → 데이터 폴더는 남음 → `restart: unless-stopped`로 다시 뜰 때 "Skipping initialization" → hb_admin만 있는 DB
+- 로그 원문: (사람이 붙여 넣기)
+- 조치: deploy.ps1이 db 배포 때 `chmod -R a+rX sql`, `chmod a+r pg_hba.conf`. compose up 뒤 `config/db/check-init.sh`로 역할·테이블 확인(없으면 실패). `-ResetDb`(RESET 입력 확인)로 데이터 폴더 비우고 재초기화
+- 재발 방지: 컨테이너 DB의 init 훅은 처음 한 번만 돌고 실패가 조용히 묻힘 → 배포 뒤 결과(역할·스키마)를 직접 확인하는 단계를 둠
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-07] 사례 2 - CloudStack ACL 다중 CIDR 규칙 일부 미적용 (처음엔 hairpin으로 잘못 추정)
+- 증상: Mock PG(bastion) 웹훅이 진입점에 도착하지 않음 (haproxy 로그에 bastion 출발 요청 없음)
+- 잘못 짚은 추정
+  - AI: bastion이 같은 VPC의 공인 IP(진입점)로 다시 들어오는 hairpin NAT 문제일 수 있다고 안내
+  - 사람: 12/6의 맨 끝 deny 때문에 bastion 티어 egress에 app 티어 443 허용이 빠졌다고 추정 → AI가 확인해 보니 egress 500번(inside vpc, all, 10.10.0.0/16)에 이미 포함되어 있어 적용하지 않음
+- 좁혀 간 과정: bastion → app-1 사설 IP로 8000은 OPEN, 443은 막힘 → app-1에서 `https://localhost/readyz`는 403(정상) → tcpdump로 bastion의 SYN이 app-1에 0개 도착 → 문제는 app 티어 ingress → 콘솔의 app ACL 10번 규칙 CIDR은 `10.10.1.0/24,10.0.0.10/32`로 정상, CIDR 하나인 22·8000 규칙은 되고 두 개 묶은 443만 bastion 쪽이 안 됨(PC 10.0.0.10은 됨)
+- 원인(관찰): CloudStack VR이 규칙 하나에 묶인 CIDR 여러 개 중 일부를 적용하지 않음
+- 조치: app 443을 10번(admin_cidrs)·15번(webhook_source_cidrs)으로 분리. docs/SCOPE.md 2.4에 "규칙당 CIDR 하나" 기록
+- 배운 점(초안): 연결 문제는 "도착했는가(tcpdump)"부터 확인하면 추정(hairpin, egress)을 빨리 버릴 수 있음
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

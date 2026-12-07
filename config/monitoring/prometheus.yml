@@ -1,0 +1,46 @@
+# bastion의 Prometheus 수집 대상 (docs/SCOPE.md 4장). 사설 IP는 terraform/compute.tf에서 고정한 값
+#   app-N : node 9100, api 8000, worker 8001, haproxy 8405
+#   db-1  : node 9100
+#   bastion: node 9100 (자기 자신, node-exporter는 host 네트워크)
+# app_count를 늘리면 app-3(10.10.2.13) 줄을 각 job에 추가
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: node
+    static_configs:
+      - targets: ["10.10.1.10:9100"]
+        labels: { node: bastion }
+      - targets: ["10.10.2.11:9100"]
+        labels: { node: app-1 }
+      - targets: ["10.10.2.12:9100"]
+        labels: { node: app-2 }
+      - targets: ["10.10.3.11:9100"]
+        labels: { node: db-1 }
+
+  - job_name: api
+    static_configs:
+      - targets: ["10.10.2.11:8000"]
+        labels: { node: app-1 }
+      - targets: ["10.10.2.12:8000"]
+        labels: { node: app-2 }
+
+  - job_name: worker
+    static_configs:
+      - targets: ["10.10.2.11:8001"]
+        labels: { node: app-1 }
+      - targets: ["10.10.2.12:8001"]
+        labels: { node: app-2 }
+
+  - job_name: haproxy
+    static_configs:
+      - targets: ["10.10.2.11:8405"]
+        labels: { node: app-1 }
+      - targets: ["10.10.2.12:8405"]
+        labels: { node: app-2 }
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels: { node: bastion }

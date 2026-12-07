@@ -1,5 +1,5 @@
 output "bastion_public_ip" {
-  description = "bastion 공인 IP (SSH 22, Grafana 3000, 가상 쇼핑몰 8080)"
+  description = "bastion 공인 IP (SSH 22. 화면은 SSH 터널로 접속)"
   value       = cloudstack_ipaddress.bastion.ip_address
 }
 

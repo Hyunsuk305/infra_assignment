@@ -1,0 +1,46 @@
+# db-1: PostgreSQL 17 + node-exporter
+# 데이터는 데이터 디스크(/srv/data, scripts/deploy.ps1이 mount-data-disk.sh로 마운트)의 pgdata에 둡니다.
+# 이미지는 scripts/load-images.ps1로 미리 넣음 (pull_policy: never)
+name: hookbook
+
+services:
+  postgres:
+    image: postgres:17.12
+    pull_policy: never
+    restart: unless-stopped
+    networks: [hb]
+    environment:
+      POSTGRES_DB: hookbook
+      POSTGRES_USER: hb_admin
+      POSTGRES_PASSWORD: ${HB_ADMIN_PASSWORD:?HB_ADMIN_PASSWORD 필요}
+      # initdb-local.sh가 002_roles.sql에 넘기는 값 (처음 초기화할 때만 사용)
+      HB_APP_PASSWORD: ${HB_APP_PASSWORD:?HB_APP_PASSWORD 필요}
+      HB_READONLY_PASSWORD: ${HB_READONLY_PASSWORD:?HB_READONLY_PASSWORD 필요}
+    # pg_hba.conf로 접속 대역을 제한 (app 티어 → hb_app, public 티어 → hb_readonly 백업)
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    ports: ["5432:5432"]
+    volumes:
+      - /srv/data/pgdata:/var/lib/postgresql/data
+      - ./pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      # 스키마·계정 생성 (데이터 폴더가 비어 있을 때 한 번만 실행됨)
+      - ./sql:/hb-sql:ro
+      - ./sql/initdb-local.sh:/docker-entrypoint-initdb.d/initdb-local.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hb_admin -d hookbook"]
+      interval: 2s
+      retries: 30
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    pull_policy: never
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+
+networks:
+  hb:
+    driver_opts:
+      com.docker.network.driver.mtu: "1450"  # docs/SCOPE.md 2.4

@@ -24,3 +24,6 @@ kubeconfig
 *.egg-info/
 *.sqlite3
 *.zip
+
+# --- 추가: VM 배포용 시크릿(.env), 인증서 (scripts/deploy.ps1) ---
+.deploy/

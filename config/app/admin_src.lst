@@ -1,0 +1,3 @@
+# /admin, /api/admin에 접속할 수 있는 출발지 (terraform admin_cidrs와 맞춤). 한 줄에 하나
+# 10.0.0.10/32 = VPN NAT 주소 (VPN으로 들어온 관리 PC가 VM에서는 이 주소로 보임). 빼면 관리자 화면이 403
+10.0.0.10/32
