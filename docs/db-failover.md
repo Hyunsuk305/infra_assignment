@@ -5,7 +5,7 @@
 | Primary (처음) | db-1 `10.10.3.11` |
 | 복제본 | db-2 `10.10.3.12`, PostgreSQL 스트리밍 복제 (물리), 기본 **비동기** |
 | 복제 계정 | `hb_repl` (REPLICATION LOGIN). 비밀번호는 db `.env`의 `HB_REPL_PASSWORD` |
-| 복제 접속 허용 | pg_hba: `replication hb_repl 10.10.3.12/32`만. ACL: db 티어 5432를 db-1 /32, db-2 /32 규칙 2개로 허용 (규칙당 CIDR 하나) |
+| 복제 접속 허용 | pg_hba: `replication hb_repl` 줄 2개 (`10.10.3.11/32`, `10.10.3.12/32`, 줄마다 주소 하나, 12/9 변경 — 페일오버하면 역할이 바뀌므로). ACL: db 티어 5432를 db-1 /32, db-2 /32 규칙 2개로 허용 (규칙당 CIDR 하나) |
 | 앱 접속 | `DB_HOSTS=10.10.3.11,10.10.3.12` → `target_session_attrs=read-write`로 쓰기 가능한 쪽만 고름 |
 | 승격 | 사람이 `scripts/failover.ps1` 실행 (자동 승격 없음) |
 
@@ -77,11 +77,22 @@
 
 | 순서 | 어디서 | 명령 |
 |---|---|---|
-| 1 | db-2 (지금 Primary) | `/srv/hookbook/pg_hba.conf` 끝에 `host replication hb_repl 10.10.3.11/32 scram-sha-256` 추가 → `docker compose exec -T postgres psql -U hb_admin -d hookbook -c "SELECT pg_reload_conf()"` |
+| 1 | db-2 (지금 Primary) | 아래 "1번 명령". 저장소 `config/db/pg_hba.conf`에는 두 주소가 모두 있으므로, 12/9 이후 버전으로 배포한 VM이면 줄이 이미 있어 추가되지 않고 reload만 됨 |
 | 2 | db-1 | `bash /srv/hookbook/init-standby.sh 10.10.3.12 --rebuild` → `REBUILD` 입력. db-1 데이터 폴더를 비우고 db-2에서 다시 복사 (pg_rewind 대신 전체 복사: 데이터가 작아 단순한 쪽 선택) |
 | 3 | db-2 | `bash /srv/hookbook/sync-mode.sh status` → `10.10.3.11 \| streaming` |
 
-`deploy.ps1`로 pg_hba를 다시 올리면 1번 줄이 사라집니다. 되살린 뒤에도 db-2가 Primary로 남으면 1번 줄을 `config/db/pg_hba.conf`에 넣을지 정해야 합니다 (지금은 "복제는 db-2 주소만" 요구에 맞춰 넣지 않음).
+1번 명령 (db-2에서, bash):
+```bash
+cd /srv/hookbook
+# 조건을 'replication ... 주소'로 좁힘: 주소만으로 찾으면 주석 줄에 걸려 추가를 건너뛸 수 있음 (12/9 사례)
+grep -qE '^host[[:space:]]+replication[[:space:]].*10\.10\.3\.11/32' pg_hba.conf \
+  || echo 'host    replication  hb_repl   10.10.3.11/32  scram-sha-256' >> pg_hba.conf
+chmod a+r pg_hba.conf
+docker compose exec -T postgres psql -U hb_admin -d hookbook -tAc "SELECT pg_reload_conf()"
+# 적용 확인: 10.10.3.11, 10.10.3.12 두 줄이 보이고 error 칸이 비어 있어야 함
+docker compose exec -T postgres psql -U hb_admin -d hookbook -c "SELECT line_number, address, error FROM pg_hba_file_rules WHERE 'hb_repl' = ANY(user_name)"
+```
+`config/db/pg_hba.conf`에 두 주소가 모두 있으므로 `deploy.ps1`로 다시 배포해도 복제 허용 줄은 사라지지 않습니다.
 
 ## 5. 백업·복구 시험 (bastion)
 

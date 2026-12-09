@@ -30,6 +30,21 @@
 | 3 | `test -f /var/lib/cloud/hb-bootstrap-done && docker version` | 파일 있음, Docker 동작 |
 | 4 | `sudo cat /var/lib/cloud/instance/user-data.txt \| head -c 2 \| od -An -tx1` | ` 1f 8b` (gzip으로 받았음) |
 
+## 12/11 전체 재생성 때 순서
+| 순서 | 어디서 | 할 일 |
+|---|---|---|
+| 1 | PC | `terraform plan`에서 VM 5대의 user_data가 바뀌지 않았는지(gzip 버전이 이미 반영됐는지), precondition 오류가 없는지 확인 |
+| 2 | PC | `terraform destroy` → `terraform apply` (`bootstrap_egress_open = true`로 첫 부팅) |
+| 3 | PC | VM마다 cloud-init 결과 확인 (아래 명령). 모두 `status: done`이면 4번으로 |
+| 4 | PC | 실패한 VM만 아래 "수동 단계" → 다시 3번 |
+| 5 | PC | `bootstrap_egress_open = false`로 apply → load-images.ps1 → deploy.ps1 (평소 순서) |
+
+3번 명령 (PC PowerShell):
+```powershell
+foreach ($h in 'hb-bastion','hb-app-1','hb-app-2','hb-db-1','hb-db-2') { "== $h"; ssh $h "cloud-init status; ip link | grep -E '^[0-9]+: e.*mtu'" }
+```
+각 VM에서 `status: done`, NIC 줄에 `mtu 1450`이 보여야 합니다. 접속이 키 교환에서 끊기면 `ssh -o KexAlgorithms=curve25519-sha256 <호스트>`로 접속합니다.
+
 ## 그래도 실패할 때: 수동 단계 (재생성 절차에 넣을 것)
 gzip으로도 받지 못하면(예: VR 응답 헤더가 예상보다 큼), 해당 VM에서 MTU를 먼저 맞추고 cloud-init을 다시 돌립니다. db-2에서 MTU를 손으로 바꿨던 것과 같은 접속 경로를 씁니다.
 
