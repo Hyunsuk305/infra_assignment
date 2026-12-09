@@ -10,7 +10,7 @@ x-app: &app
   networks: [hb]
   environment:
     NODE_NAME: ${NODE_NAME:?NODE_NAME 필요 (app-1 또는 app-2)}
-    DB_HOSTS: ${DB_HOSTS:-10.10.3.11}
+    DB_HOSTS: ${DB_HOSTS:-10.10.3.11,10.10.3.12}
     DB_NAME: hookbook
     DB_USER: hb_app
     DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD 필요}

@@ -12,5 +12,7 @@ GRANT INSERT ON admin_audit_log TO hb_app;
 GRANT USAGE ON SEQUENCE payment_events_id_seq, admin_audit_log_id_seq TO hb_app;
 
 -- hb_readonly: 조회 + postgres_exporter용 모니터링 권한
+-- 시퀀스 조회는 pg_dump(백업)가 시퀀스 현재 값을 읽을 때 필요
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO hb_readonly;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO hb_readonly;
 GRANT pg_monitor TO hb_readonly;

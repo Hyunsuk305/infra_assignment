@@ -10,10 +10,18 @@ resource "cloudstack_disk" "bastion_backup" {
 }
 
 resource "cloudstack_disk" "db_data" {
-  name               = "${var.name_prefix}-db-1-data"
+  for_each = local.db_nodes
+
+  name               = "${var.name_prefix}-${each.key}-data"
   disk_offering      = var.db_disk_offering
   attach             = true
-  virtual_machine_id = cloudstack_instance.db.id
+  virtual_machine_id = cloudstack_instance.db[each.key].id
   zone               = var.zone
   tags               = merge(local.tags, { role = "db-data" })
+}
+
+# 기존 db-1 데이터 디스크를 for_each의 "db-1"로 옮김 (데이터 유지)
+moved {
+  from = cloudstack_disk.db_data
+  to   = cloudstack_disk.db_data["db-1"]
 }

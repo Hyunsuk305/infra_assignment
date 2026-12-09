@@ -1,8 +1,8 @@
 # 티어별 Network ACL. 여기 적지 않은 트래픽은 막힙니다.
 #
-#   public : 관리 PC(admin_cidrs) → 22 (Mock PG·Grafana·Prometheus는 SSH 터널, docs/SCOPE.md 2.5)
+#   public : 관리 PC(admin_cidrs) → 22 (화면은 SSH 터널, docs/SCOPE.md 2.5), app 티어 → 8080(Mock PG API: 대사, VERIFY_WITH_PG)
 #   app    : 관리 PC·웹훅 대역 → 443(진입점), public 티어 → 22, 9100, 8000, 8001, 8405
-#   db     : app 티어 → 5432, public 티어 → 22, 5432(백업), 9100
+#   db     : app 티어 → 5432, public 티어 → 22, 5432(백업), 9100, db-1↔db-2 → 5432(복제)
 #   공통   : VPC 안(vpc_cidr) → ICMP 전체 (ping, Path MTU Discovery)
 #   egress : VPC 안은 항상 허용(ICMP 포함). 외부는 bootstrap_egress_open = true일 때만
 #   맨 끝  : 900 egress deny all, 910 ingress deny all (CloudStack 기본 허용을 막음)
@@ -13,6 +13,8 @@ locals {
   ingress = {
     public = [
       { port = "22", cidrs = var.admin_cidrs, desc = "ssh from admin" },
+      # app이 Mock PG API를 부름 (대사, S4 VERIFY_WITH_PG). 공인 IP 포트 포워딩은 없음
+      { port = "8080", cidrs = [var.tier_cidrs.app], desc = "mock pg api from app" },
     ]
     app = [
       # 443을 출발지별로 나눔: CIDR 두 개를 한 규칙에 묶었을 때 bastion 쪽만 적용되지 않음 (12/7 시험)
@@ -30,6 +32,9 @@ locals {
       { port = "22", cidrs = local.pub, desc = "ssh from bastion" },
       { port = "5432", cidrs = local.pub, desc = "postgres backup from bastion" },
       { port = "9100", cidrs = local.pub, desc = "node_exporter" },
+      # db-1 <-> db-2 스트리밍 복제 (규칙당 CIDR 하나, SCOPE.md 2.4)
+      { port = "5432", cidrs = ["${cidrhost(var.tier_cidrs.db, local.db_nodes["db-1"])}/32"], desc = "replication from db-1" },
+      { port = "5432", cidrs = ["${cidrhost(var.tier_cidrs.db, local.db_nodes["db-2"])}/32"], desc = "replication from db-2" },
     ]
   }
 

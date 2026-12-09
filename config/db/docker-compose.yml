@@ -1,4 +1,6 @@
-# db-1: PostgreSQL 17 + node-exporter
+# db-1·db-2: PostgreSQL 17 + node-exporter (같은 파일을 두 VM에 올림)
+#   db-1: 처음 Primary. 데이터 폴더가 비어 있으면 initdb + 역할·스키마 생성
+#   db-2: init-standby.sh가 db-1에서 pg_basebackup -R로 데이터 폴더를 채운 뒤 시작 → 스트리밍 복제본
 # 데이터는 데이터 디스크(/srv/data, scripts/deploy.ps1이 mount-data-disk.sh로 마운트)의 pgdata에 둡니다.
 # 이미지는 scripts/load-images.ps1로 미리 넣음 (pull_policy: never)
 name: hookbook
@@ -16,8 +18,16 @@ services:
       # initdb-local.sh가 002_roles.sql에 넘기는 값 (처음 초기화할 때만 사용)
       HB_APP_PASSWORD: ${HB_APP_PASSWORD:?HB_APP_PASSWORD 필요}
       HB_READONLY_PASSWORD: ${HB_READONLY_PASSWORD:?HB_READONLY_PASSWORD 필요}
-    # pg_hba.conf로 접속 대역을 제한 (app 티어 → hb_app, public 티어 → hb_readonly 백업)
-    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+      # 복제 전용 계정 hb_repl (setup-primary.sh가 Primary에 만듦)
+      HB_REPL_PASSWORD: ${HB_REPL_PASSWORD:?HB_REPL_PASSWORD 필요}
+    # pg_hba.conf로 접속 대역을 제한 (app 티어 → hb_app, public 티어 → hb_readonly 백업, db-2 → 복제)
+    # wal_keep_size: 복제본이 잠시 끊겨도 따라잡을 수 있게 WAL을 남겨 두는 양 (슬롯 없이 사용)
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+      - -c
+      - wal_keep_size=512MB
     ports: ["5432:5432"]
     volumes:
       - /srv/data/pgdata:/var/lib/postgresql/data

@@ -220,3 +220,64 @@
 - 배운 점(초안): 연결 문제는 "도착했는가(tcpdump)"부터 확인하면 추정(hairpin, egress)을 빨리 버릴 수 있음
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-09] Phase 6 - DB 이중화(db-2 필수), 페일오버, 5분 백업
+- 맡긴 일: SCOPE 2단계의 db-2를 필수로 올림. Terraform(db-2, 복제 ACL, ssh_config), 스트리밍 복제(hb_repl, pg_basebackup -R, 동기/비동기 전환), 승격 스크립트(단계별 시각), 앱 재접속 확인, 스플릿 브레인 방지 문서, bastion 5분 pg_dump + 보관 개수, 복구 시험 스크립트, load-images·deploy·prometheus에 db-2
+- AI가 만든 것: terraform/compute.tf·storage.tf(db를 for_each로, `moved`로 db-1은 다시 만들지 않음)·acl.tf(5432 db-1 /32, db-2 /32 규칙 2개)·outputs.tf, config/db/(docker-compose.yml, pg_hba.conf, .env.example, setup-primary.sh, init-standby.sh, sync-mode.sh, failover.sh), scripts/failover.ps1, config/backup/(lib.sh, backup.sh, restore.sh, hb-backup.service, hb-backup.timer), config/bastion/.env.example, config/app/(.env.example, docker-compose.yml 기본 DB_HOSTS), config/monitoring/prometheus.yml, scripts/deploy.ps1·load-images.ps1, app/sql/002_roles.sql(한 줄), docs/db-failover.md, docs/SCOPE.md
+- 실행한 검증:
+  - Terraform fmt·validate 통과, tflint 0, trivy 0 (root, smoke)
+  - ruff 통과, pytest 26 passed, gitleaks detect no leaks (gitleaks dir은 .gitignore된 .deploy/의 실제 키 5건만 잡음)
+  - PowerShell 구문 오류 0 (3개), db·app compose config 통과
+  - 로컬 모의 VM(dind 컨테이너 3개, 실제와 같은 IP 10.10.3.11/12, 10.10.1.10)에서 스크립트 원본 실행:
+    - init-standby → streaming/async
+    - 30 RPS 웹훅 중 failover(fence → promote) 양방향: 1141/1141, 873/873건 저장·처리, 쓰기 실패 구간 약 2~3초, api·worker 코드 수정 없이 재접속
+    - 펜싱된 db-1을 compose up → 읽기 전용(INSERT 거부)
+    - `--rebuild`로 db-1을 db-2의 복제본으로 되살림
+    - 동기 모드에서 복제본 정지 → 쓰기 멈춤(5초 타임아웃) → async로 풀림
+    - 백업 4회(보관 3개 시험값) → 가장 오래된 1개 삭제
+    - restore.sh 행 수 모두 일치
+  - 모의 환경이라 VM 측정값으로 쓰지 않음
+- 고친 점(AI 실수):
+  - ① `hb_readonly`에 시퀀스 조회 권한이 없어 pg_dump 실패 → 002_roles.sql에 GRANT 추가, 기존 DB는 setup-primary.sh가 부여
+  - ② `docker compose exec`/`ps`가 표준 입력을 읽어 `--rebuild` 확인 입력(REBUILD)을 삼킴 → `</dev/null`
+  - ③ 승격 직후 timeline을 pg_control_checkpoint()로 읽어 옛 값(1)이 나옴 → 현재 WAL 파일 이름에서 읽음
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-09] Phase 3 보완 - 새 VM 첫 부팅 MTU 1500에서 user-data 수신 실패
+- 맡긴 일: 새 VM이 MTU 1500 상태에서 user-data를 받지 못하는 문제(MTU 설정이 user-data 안에 있음)를 처음부터 해결. 티어 MTU 지정·gzip 방법을 provider 0.7.0에서 되는지 확인, 안 되면 수동 단계 문서화
+- AI가 만든 것: terraform/compute.tf(user-data를 주석 제거 + base64gzip, 1000바이트 상한 precondition), docs/vm-mtu.md, docs/SCOPE.md 2.4 한 줄
+- 실행한 검증:
+  - provider v0.7.0 소스 확인: cloudstack_network·cloudstack_vpc에 MTU 인자 없음, getUserData는 base64 값이면 그대로 전달
+  - terraform console로 VM 5대 user_data 렌더링 → gzip 771바이트, 1f8b 시작, 풀었을 때 YAML 정상·셔뱅·bootcmd 유지
+  - fmt·validate 통과, tflint 0, trivy 0, ruff 통과, gitleaks no leaks
+  - VM에서 실제 부팅 확인은 못 함 (사람이 재생성 때 확인)
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-09] 사례 3 - 보안을 좁히면서 서비스 경로(Mock PG API)까지 막음
+- 증상: 관리자 화면 대사가 `HTTP 502: Mock PG 발송 기록 조회 실패: timed out`
+- 확인(사람): app `.env`의 `MOCK_PG_BASE_URL=http://10.10.1.10:8080`, bastion `ss -ltnp`에 `127.0.0.1:8080`만 LISTEN(docker-proxy), app-1 → 10.10.1.10:8080 CLOSED
+- 원인: 12/7(Phase 4) 외부 노출을 줄이려고 Mock PG·Grafana·Prometheus를 한꺼번에 127.0.0.1에만 바인딩하고 SSH 터널로 접속하게 함. 그런데 8080은 사람용 화면이면서 app이 대사와 S4 `VERIFY_WITH_PG`에 쓰는 **서비스 간 API**이기도 했음. AI가 바꿀 때 포트를 "누가 쓰는가(사람/서비스)"로 나누지 않았고, `MOCK_PG_BASE_URL` 기본값(10.10.1.10:8080)과 충돌하는 것을 놓침
+- 조치: bastion compose에서 Mock PG를 `127.0.0.1:8080`과 `10.10.1.10:8080` 둘 다에 바인딩(공인 IP 포트 포워딩 없음). public 티어 ingress ACL 20번에 app 티어(10.10.2.0/24) → tcp 8080 (규칙당 CIDR 하나, 910 deny보다 앞). Grafana 3000·Prometheus 9090은 127.0.0.1 그대로
+- 실행한 검증: fmt·validate 통과, tflint 0, trivy 0, `docker compose config`에서 8080이 127.0.0.1과 10.10.1.10 두 곳에 바인딩되는 것 확인. VM 반영·대사 재시험은 못 함
+- 배운 점(초안): 노출 면을 줄이는 변경은 그 포트를 쓰는 모든 호출자(사람, 다른 서비스, 설정 기본값)를 먼저 목록으로 만들고 나서 해야 함. 바꾼 뒤에는 서비스 간 경로(대사 같은 기능)까지 시험
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-09] 사례 4 - 새 VM이 첫 부팅 MTU 1500 때문에 user-data를 받지 못함
+- 증상: 새로 만든 db-2에서 cloud-init이 user-data를 받다가 시간 초과로 실패. NIC MTU를 손으로 1450으로 바꾸자 `/latest/user-data`가 200으로 받아짐
+- 원인: VM↔가상 라우터 경로 MTU는 1450(블랙홀, 12/6 사례)인데, 새 VM은 NIC MTU 1500으로 부팅함. user-data 응답(약 2.3KB)의 1450보다 큰 패킷이 사라짐. MTU 1450 설정(`bootcmd`)이 user-data 안에 있어서 "받아야 고칠 수 있는데 고쳐야 받을 수 있는" 순환이 생김. 12/6에는 이미 만든 VM에서만 확인해서 새 VM 첫 부팅을 놓침
+- 검토: 티어 MTU 지정은 provider 0.7.0에 인자가 없어 불가(`cloudstack_network`·`cloudstack_vpc` 소스 확인). user-data gzip은 가능(provider가 base64 값을 그대로 넘기고 cloud-init이 gzip을 풂)
+- 조치: compute.tf에서 템플릿의 주석 줄을 빼고 `base64gzip()` → 771바이트(HTTP 헤더를 더해도 패킷 하나). 1000바이트 상한 precondition. 실패할 때의 수동 단계는 docs/vm-mtu.md
+- 배운 점(초안): 네트워크 설정을 고친 뒤에는 "이미 있는 VM"뿐 아니라 "새로 만든 VM의 첫 부팅"도 시험해야 함. 고치는 수단(user-data)이 고장 난 경로를 지나면 안 됨
+- 확인한 방법: (사람이 작성, 재생성한 VM에서 `cloud-init status --long` 결과 등)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-09] 사례 5 - PowerShell Select-String 인자 순서 실수
+- 증상: (사람이 작성: 실행한 명령과 나온 결과/오류)
+- 원인(일반적인 동작, 실제 명령으로 확인 필요): `Select-String`은 이름 없이 쓰면 첫 번째 값이 `-Pattern`, 두 번째 값이 `-Path`임. `Select-String <파일> <찾을 말>`처럼 grep 습관대로 쓰면 파일 이름을 패턴으로, 찾을 말을 파일 경로로 해석해 "경로를 찾을 수 없음" 오류가 나거나 아무것도 찾지 못함 → "없다"로 잘못 판단할 수 있음
+- 조치: 인자 이름을 붙여서 씀 `Select-String -Path <파일> -Pattern <찾을 말>` (scripts/deploy.ps1도 이 형식). 파이프로 넘길 때는 `Get-Content <파일> | Select-String -Pattern <찾을 말>`
+- 배운 점(초안): 확인 명령이 "결과 없음"을 낼 때는 명령 자체가 맞는지(인자 해석)를 먼저 의심. Windows/Linux 명령을 오갈 때 인자 이름을 생략하지 않기
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

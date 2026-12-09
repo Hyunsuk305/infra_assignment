@@ -1,0 +1,11 @@
+# bastion: PostgreSQL 백업 1회 실행 (hb-backup.timer가 5분마다 부름). scripts/deploy.ps1이 설치
+[Unit]
+Description=HookBook pg_dump backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /srv/hookbook/backup/backup.sh
+# 한 번이 4분을 넘으면 중단 (다음 회차와 겹치지 않게)
+TimeoutStartSec=240

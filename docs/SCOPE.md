@@ -2,24 +2,26 @@
 
 > 시험 기간이라 남은 작업을 줄였습니다. **이 문서와 PLAN.md가 다르면 이 문서를 따릅니다.**
 > 마감: 12/13(일) 23:59. 필수(1단계)를 12/11까지 끝내고, 남는 시간에 2단계를 합니다.
+> **12/9 변경: 2단계 1번(db-2 Replica + DB 페일오버)을 필수로 올림.** 아래 표의 VM·DB·측정 줄과 2.1, 3장, 7·8장을 그에 맞춰 고쳤습니다. 절차는 `docs/db-failover.md`.
 
 ## 1. 바뀐 점 요약
 
 | 항목 | PLAN.md (원래) | 축소안 (이 문서) |
 |---|---|---|
-| VM | 5대 (bastion, app×2, db×2) | **4대** (bastion, app-1, app-2, db-1) |
+| VM | 5대 (bastion, app×2, db×2) | **5대** (bastion, app-1, app-2, db-1, db-2) — 12/9 db-2 필수로 |
 | 진입점 | 처음부터 VIP + keepalived | **처음엔 floating IP를 app-1에 직접 연결** → S1 개선으로 VIP + keepalived 추가 |
-| DB | Primary/Replica, 승격 스크립트 | **db-1 1대** (Replica는 2단계) |
+| DB | Primary/Replica, 승격 스크립트 | **db-1(Primary) + db-2(스트리밍 복제, 기본 비동기)**, 승격 스크립트 (12/9 필수로) |
 | 백업 | pgBackRest + WAL + PITR | **`pg_dump` 5분 주기** (bastion에서 실행, bastion 볼륨에 저장) |
 | 모니터링 | Prometheus + Grafana + Alertmanager + egress 감시 | **Prometheus + Grafana** (Alertmanager는 2단계) |
 | DevSecOps | Conftest + CI | **CI만** (fmt, validate, tflint, trivy, gitleaks, ruff, pytest). Conftest는 2단계 |
 | S1 | DB Primary 장애 | **진입점 장애** (app-1 다운) |
 | S4 | 키 유출 + 위조 + egress 비콘 | 키 유출 + 위조 웹훅. **egress 비콘 제외** |
-| 측정 | M1~M10 | M6(동기/비동기 복제 비교) 제외 |
+| 측정 | M1~M10 | M1~M10 (12/9: M6 동기/비동기 복제 비교 다시 포함, 보고서 7.4) |
 | 시연 영상 | 권장 | 제외 (시간 남으면) |
 | 서버 설치 | cloud-init으로 apt 설치 (Docker, PGDG PostgreSQL) | **Docker 공식 저장소만** 사용, 이미지는 PC에서 `docker save` → VM에서 `docker load` (2.4, 12/6 추가) |
 
-앱 코드(Phase 1~2)는 바꾸지 않습니다. `DB_HOSTS=db-1` 한 개로 동작하고, 멀티 호스트 DSN은 그대로 둡니다.
+앱 코드(Phase 1~2)는 바꾸지 않습니다. `DB_HOSTS=10.10.3.11,10.10.3.12` + `target_session_attrs=read-write`(멀티 호스트 DSN)로 쓰기 가능한 DB에 붙습니다 (12/9 로컬 확인: 승격 뒤 api·worker 모두 코드 수정 없이 새 Primary로 재접속).
+(12/9 예외: 백업 계정이 시퀀스를 읽을 수 있게 `app/sql/002_roles.sql`에 `GRANT SELECT ON ALL SEQUENCES ... TO hb_readonly` 한 줄 추가)
 
 ## 2. 인프라 (Terraform)
 
@@ -28,9 +30,10 @@
 |---|---|---|
 | bastion | SSH 관문, Mock PG, k6, Prometheus·Grafana, 백업 저장소(볼륨) | 2 vCPU / 4GB |
 | app-1, app-2 | HAProxy + api + worker (Docker Compose) | 2 vCPU / 2~4GB |
-| db-1 | PostgreSQL 17 (`postgres:17` 컨테이너, 2.4), 데이터 볼륨 | 2 vCPU / 4GB |
+| db-1 | PostgreSQL 17 (`postgres:17` 컨테이너, 2.4), 데이터 볼륨. 처음 Primary (10.10.3.11) | 2 vCPU / 4GB |
+| db-2 | db-1과 같음. 스트리밍 복제본 (10.10.3.12), 12/9 추가 | 2 vCPU / 4GB |
 
-서브넷 3개(Public / App / DB)와 보안 그룹 원칙은 PLAN.md 3.3을 그대로 따릅니다. DB 5432는 App 서브넷에서만, 백업용으로 bastion에서만 추가 허용합니다.
+서브넷 3개(Public / App / DB)와 보안 그룹 원칙은 PLAN.md 3.3을 그대로 따릅니다. DB 5432는 App 서브넷에서만, 백업용으로 bastion에서만 추가 허용합니다. db-1 ↔ db-2 복제용 5432는 서로의 /32만 허용합니다 (규칙당 CIDR 하나, 2.4).
 
 ### 2.2 진입점 전환 변수 (S1 전후 비교용)
 | 변수 | 값 | 만들어지는 것 |
@@ -72,6 +75,7 @@ VM에서 밖으로 나가는 통신은 학교 방화벽이 **허용 목록 방�
 | 원인(추정) | VM 사이 통신이 터널(VXLAN 등)로 포장되어 약 50바이트가 줄어드는데, VM NIC는 1500으로 설정됨 |
 | 결정 | cloud-init `bootcmd`로 부팅할 때마다 NIC MTU 1450. Docker는 `/etc/docker/daemon.json`의 `"mtu": 1450`(docker0)과 `default-network-opts`(compose bridge 네트워크)로 1450 |
 | ACL | 진단용으로 VPC 내부(10.10.0.0/16) ICMP를 모든 티어 ingress에 허용 (`acl.tf` rule 400) |
+| 첫 부팅 (12/9) | 새 VM은 NIC MTU 1500으로 부팅해 user-data(2.3KB)를 받지 못함 → user-data를 **주석 제거 + gzip(771B)** 으로 줄여 패킷 하나에 들어가게 함 (`compute.tf`, 1000B 상한 검사). 티어 MTU 지정은 provider 0.7.0에 인자가 없어 쓰지 않음. 절차·수동 대처: `docs/vm-mtu.md` |
 
 리포트 "트러블슈팅"에 증상 → 가설 → 확인(ping 크기 비교) → 조치 순서로 적습니다.
 
@@ -83,17 +87,19 @@ VM에서 밖으로 나가는 통신은 학교 방화벽이 **허용 목록 방�
 | 항목 | 결정 | 이유 |
 |---|---|---|
 | TLS 인증서 | **PC에서 생성** (`scripts/deploy.ps1`이 openssl로 자체 서명, SAN = 진입점 공인 IP, 30일). 인증서+개인키는 `.deploy/tls/`(커밋 금지) → app-1·app-2에는 pem, bastion에는 인증서만 | ① app-1·app-2가 **같은 인증서**를 써야 진입점이 옮겨 가도(S1) 클라이언트 쪽 신뢰가 유지됨. VM마다 따로 만들면 서로 다른 인증서가 됨 ② Mock PG(bastion)가 그 인증서를 **신뢰 목록(`SSL_CERT_FILE`)** 에 넣어야 하므로, 인증서 원본이 한곳에 있어야 함 ③ VM에는 외부 인터넷이 없어 공인 인증서(ACME)를 받을 수 없음. PLAN.md 7장의 "개인키는 VM에서 생성"과 다르며 12/7 승인됨 |
-| bastion 화면 포트 | Mock PG 8080, Grafana 3000, Prometheus 9090은 VM의 `127.0.0.1`에만 바인딩, PC에서 **SSH 터널**로 접속 (README "VM 화면 접속") | 포트 포워딩·ACL을 새로 열지 않아 외부 노출 면을 줄임. 접속 인증은 SSH 키로 대신함. 그래서 Terraform의 bastion 포트 포워딩과 ACL은 **22번만** 남김 (3000·8080 제거, PLAN.md 3.3의 "VPN → bastion 22, 3000, 8080"을 대신함) |
+| bastion 화면 포트 | Mock PG 8080, Grafana 3000, Prometheus 9090은 VM의 `127.0.0.1`에 바인딩, PC에서 **SSH 터널**로 접속 (README "VM 화면 접속"). **12/9 수정: Mock PG 8080은 `10.10.1.10`에도 바인딩**하고 ACL로 app 티어(10.10.2.0/24)만 허용 — app이 대사·`VERIFY_WITH_PG`에 Mock PG API를 쓰기 때문 (공인 IP 포트 포워딩 없음) | 포트 포워딩·ACL을 새로 열지 않아 외부 노출 면을 줄임. 접속 인증은 SSH 키로 대신함. 그래서 Terraform의 bastion 포트 포워딩과 ACL은 **22번만** 남김 (3000·8080 제거, PLAN.md 3.3의 "VPN → bastion 22, 3000, 8080"을 대신함) |
 | 이미지 | 태그 고정(THIRD_PARTY.md "컨테이너 이미지"), compose는 `pull_policy: never`, VM에서 빌드하지 않음 | 2.4 방화벽 허용 목록 |
 | 시크릿 | PC의 `.deploy/hb-<호스트>.env` → VM `/srv/hookbook/.env`(600) | 저장소에는 `.env.example`만 |
 
 ## 3. 백업·복구
 | 항목 | 내용 |
 |---|---|
-| 방법 | bastion의 systemd timer(또는 cron)가 5분마다 `pg_dump -Fc` → 백업 볼륨, 최근 24개 보존 |
-| 계정 | 백업 전용 계정 또는 `hb_readonly` (비밀번호는 bastion의 `.env`/`.pgpass`, 커밋 금지) |
-| 복구 시험 | 결제 발송 중 마지막 백업 시각 기록 → DB 데이터 삭제(또는 새 DB) → `pg_restore` → 복구 시간(RTO), 잃은 건수(RPO) 측정 |
-| 스크립트 | `config/backup/backup.sh`, `config/backup/restore.sh` |
+| 방법 | bastion의 systemd timer(`hb-backup.timer`, 5분마다)가 `postgres:17.12` 컨테이너로 `pg_dump -Fc` → `/srv/backup/pg`, 최근 24개 보존(`BACKUP_KEEP`) |
+| 대상 | `10.10.3.11,10.10.3.12` + `target_session_attrs=read-write` → 그때의 Primary에서 덤프 (페일오버 뒤에도 그대로) |
+| 계정 | `hb_readonly` (비밀번호는 bastion `.env`의 `BACKUP_DB_PASSWORD`, 커밋 금지) |
+| 행 수 기록 | 덤프와 같은 스냅숏(`pg_export_snapshot` → `pg_dump --snapshot`)에서 테이블별 행 수를 `.counts`로 저장 |
+| 복구 시험 | `restore.sh`: 임시 컨테이너 DB에 `pg_restore` → `.counts`와 행 수 비교 → 단계별 시간 출력. "원본(지금)" 열과의 차이 = 그 백업으로 복구하면 잃는 행 수 |
+| 스크립트 | `config/backup/backup.sh`, `config/backup/restore.sh`, `lib.sh`, `hb-backup.service`, `hb-backup.timer` |
 
 ## 4. 모니터링
 - bastion: Prometheus + Grafana (Docker Compose)
@@ -139,12 +145,12 @@ VM에서 밖으로 나가는 통신은 학교 방화벽이 **허용 목록 방�
 | 12/13 (일) | 9 | 리포트 마무리, zip + gitleaks, 제출, destroy | 제출 |
 
 ## 7. 2단계 (점수 올리기, 이 순서로)
-1. **db-2 Replica + DB 페일오버** (② SPOF 제거 보강)
+1. ~~db-2 Replica + DB 페일오버~~ → 12/9 필수로 올림 (`docs/db-failover.md`)
 2. **Conftest 정책 2개** (`deny_ssh_world`, `require_tags`) + 위반 예시
 3. **Alertmanager** 알림 규칙 (AppInstanceDown, WebhookErrorRateHigh)
 4. 시연 영상
 
 ## 8. 리포트 반영
-- 3.4 SPOF 표: DB는 "남겨 둠 — 이유: 기간·자원, 대신 5분 백업으로 RPO 5분 이하" (2단계 하면 갱신)
+- 3.4 SPOF 표: DB는 "db-2 스트리밍 복제 + 승격 스크립트(사람이 실행)로 보강" (12/9 갱신)
 - 3.6 대안 비교: pg_dump vs pgBackRest(PITR), Alertmanager 미사용 이유
-- 캡처 목록에서 제외된 것: `05-failover/04-db-promote`, `06·07-sync-*`, `09-security/06·07-conftest` (2단계 하면 복구), S4의 egress 관련
+- 캡처 목록에서 제외된 것: `09-security/06·07-conftest` (2단계 하면 복구), S4의 egress 관련. (`05-failover/04-db-promote`, `06·07-sync-*`는 12/9 다시 포함)

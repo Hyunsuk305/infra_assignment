@@ -1,6 +1,8 @@
 # bastion: mock-pg(가상 쇼핑몰 + 웹훅 송신) + prometheus + grafana + node-exporter
 # 이미지는 scripts/load-images.ps1로 미리 넣음 (pull_policy: never)
-# 8080(Mock PG)·3000(Grafana)·9090(Prometheus)은 127.0.0.1에만 열고 SSH 터널로 접속합니다 (README "VM 화면 접속")
+# 3000(Grafana)·9090(Prometheus)은 127.0.0.1에만 열고 SSH 터널로 접속합니다 (README "VM 화면 접속")
+# 8080(Mock PG)은 127.0.0.1(사람, SSH 터널) + 10.10.1.10(VPC 안 app → 대사·VERIFY_WITH_PG API)에 엽니다.
+# 공인 IP 포트 포워딩은 없음. VPC 안에서도 ACL이 app 티어(10.10.2.0/24)만 허용 (terraform/acl.tf)
 name: hookbook
 
 services:
@@ -19,8 +21,12 @@ services:
     volumes:
       - mockpg:/data
       - ./tls/hb.crt:/certs/hb.crt:ro
-    # 가상 쇼핑몰 화면과 Mock PG API (SSH 터널 전용)
-    ports: ["127.0.0.1:8080:8443"]
+    # 가상 쇼핑몰 화면과 Mock PG API
+    #   127.0.0.1: 사람이 SSH 터널로 화면 접속
+    #   10.10.1.10(bastion 사설 IP, terraform/compute.tf 고정값): app의 MOCK_PG_BASE_URL (대사, VERIFY_WITH_PG)
+    ports:
+      - "127.0.0.1:8080:8443"
+      - "10.10.1.10:8080:8443"
 
   prometheus:
     image: prom/prometheus:v3.16.0

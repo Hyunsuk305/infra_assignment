@@ -16,7 +16,8 @@ output "entry_mode" {
 output "private_ips" {
   description = "VM별 사설 IP"
   value = merge(
-    { bastion = cloudstack_instance.bastion.ip_address, "db-1" = cloudstack_instance.db.ip_address },
+    { bastion = cloudstack_instance.bastion.ip_address },
+    { for name, vm in cloudstack_instance.db : name => vm.ip_address },
     { for i, vm in cloudstack_instance.app : "app-${i + 1}" => vm.ip_address },
   )
 }
@@ -32,7 +33,7 @@ output "ssh_config" {
     ],
     flatten([
       for name, ip in merge(
-        { "db-1" = cloudstack_instance.db.ip_address },
+        { for name, vm in cloudstack_instance.db : name => vm.ip_address },
         { for i, vm in cloudstack_instance.app : "app-${i + 1}" => vm.ip_address },
         ) : [
         "Host hb-${name}",

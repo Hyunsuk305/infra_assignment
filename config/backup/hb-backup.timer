@@ -1,0 +1,11 @@
+# bastion: 5분마다 백업 (docs/SCOPE.md 3장). 상태: systemctl list-timers hb-backup.timer, 로그: journalctl -u hb-backup
+[Unit]
+Description=HookBook pg_dump every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -7,7 +7,7 @@
   사전 준비
   1. VPN 연결
   2. terraform/에서 `terraform output -raw ssh_config` 결과를 ~/.ssh/config에 붙여 넣기
-     (호스트 이름: hb-bastion, hb-app-1, hb-app-2, hb-db-1)
+     (호스트 이름: hb-bastion, hb-app-1, hb-app-2, hb-db-1, hb-db-2)
   3. `ssh hb-app-1 docker version`이 되는지 확인 (cloud-init으로 Docker 설치 완료)
 
 .예시
@@ -43,6 +43,7 @@ $K6Image         = "grafana/k6:1.8.3"           # 2.x는 스크립트 문법 변
 $Plan = [ordered]@{
     "hb-bastion" = @("hookbook-mockpg:dev", $PostgresImage, $PrometheusImage, $GrafanaImage, $K6Image, $NodeExporter)  # postgres:17은 pg_dump/pg_restore용
     "hb-db-1"    = @($PostgresImage, $NodeExporter)
+    "hb-db-2"    = @($PostgresImage, $NodeExporter)
 }
 for ($i = 1; $i -le $AppCount; $i++) {
     $Plan["hb-app-$i"] = @("hookbook-app:dev", $HaproxyImage, $NodeExporter)

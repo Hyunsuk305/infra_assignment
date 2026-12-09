@@ -46,7 +46,7 @@ TBD (`docs/diagrams/`)
 로컬에는 VIP가 없어서, app-1 정지 장면은 관리자 화면을 **app-2 주소(:8002)** 로 열어 둔 채 `docker stop <api-1 컨테이너>`로 재현합니다.
 
 ## VM 화면 접속 (SSH 터널)
-bastion의 Mock PG(8080)·Grafana(3000)·Prometheus(9090)는 VM의 `127.0.0.1`에만 열려 있어서 공인 IP로는 접속할 수 없습니다. VPN 연결 후 PC에서 SSH 터널을 열어 둔 채 접속합니다 (`~/.ssh/config`에 `terraform output -raw ssh_config` 결과가 등록되어 있어야 함).
+bastion의 Mock PG(8080)·Grafana(3000)·Prometheus(9090)는 공인 IP로는 접속할 수 없습니다 (Mock PG는 VPC 안 app 티어에서만 `10.10.1.10:8080`으로 API 호출 가능). VPN 연결 후 PC에서 SSH 터널을 열어 둔 채 접속합니다 (`~/.ssh/config`에 `terraform output -raw ssh_config` 결과가 등록되어 있어야 함).
 
 ```powershell
 ssh -N -L 18080:127.0.0.1:8080 -L 13000:127.0.0.1:3000 -L 19090:127.0.0.1:9090 hb-bastion
