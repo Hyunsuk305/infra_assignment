@@ -135,6 +135,13 @@ function Get-Files([string]$Role) {
                 "config/bastion/docker-compose.yml"                                 = "docker-compose.yml"
                 "config/monitoring/prometheus.yml"                                  = "monitoring/prometheus.yml"
                 "config/monitoring/grafana/provisioning/datasources/prometheus.yml" = "monitoring/grafana/provisioning/datasources/prometheus.yml"
+                "config/monitoring/grafana/provisioning/dashboards/hookbook.yml"    = "monitoring/grafana/provisioning/dashboards/hookbook.yml"
+                "config/monitoring/grafana/dashboards/hookbook.json"                = "monitoring/grafana/dashboards/hookbook.json"
+                "config/monitoring/rules/slo.yml"                                   = "monitoring/rules/slo.yml"
+                "config/monitoring/postgres-exporter/queries.yaml"                  = "monitoring/postgres-exporter/queries.yaml"
+                "tests/k6/webhook-load.js"                                          = "k6/webhook-load.js"
+                "tests/k6/run.sh"                                                   = "k6/run.sh"
+                "tests/s1/probe.py"                                                 = "s1/probe.py"
                 ".deploy/tls/hb.crt"                                                = "tls/hb.crt"
                 "config/common/mount-data-disk.sh"                                  = "mount-data-disk.sh"
                 "config/backup/lib.sh"                                              = "backup/lib.sh"
@@ -210,6 +217,9 @@ foreach ($h in $Selected) {
     }
 
     if ($role -eq "bastion") {
+        # 설정 파일만 바뀌면 compose up이 컨테이너를 다시 만들지 않으므로, 규칙·대시보드를 다시 읽게 재시작
+        Write-Host "== [$h] Prometheus·Grafana 재시작 (규칙·대시보드 다시 읽기)" -ForegroundColor Cyan
+        Invoke-Native ssh @($h, "cd $Remote && docker compose restart prometheus grafana")
         Write-Host "== [$h] 백업 timer 상태" -ForegroundColor Cyan
         Invoke-Native ssh @($h, "systemctl list-timers hb-backup.timer --no-pager")
     }

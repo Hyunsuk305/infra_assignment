@@ -38,6 +38,7 @@ services:
       - --storage.tsdb.retention.time=7d
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/rules:/etc/prometheus/rules:ro  # SLO 기록·알림 규칙
       - prometheus:/prometheus
     # Grafana는 같은 네트워크에서 http://prometheus:9090으로 접속. 사람은 SSH 터널로만
     ports: ["127.0.0.1:9090:9090"]
@@ -57,8 +58,30 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro  # 대시보드 JSON (provisioning/dashboards/hookbook.yml)
       - grafana:/var/lib/grafana
     ports: ["127.0.0.1:3000:3000"]  # SSH 터널 전용
+
+  # DB 지표 (연결 수, 잠금 대기, 복제 상태). DB마다 하나씩, 백업과 같은 hb_readonly(pg_monitor) 계정
+  pg-exporter-db1: &pg-exporter
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    pull_policy: never
+    restart: unless-stopped
+    networks: [hb]
+    environment: &pg-exporter-env
+      DATA_SOURCE_URI: "10.10.3.11:5432/hookbook?sslmode=disable"
+      DATA_SOURCE_USER: hb_readonly
+      DATA_SOURCE_PASS: ${BACKUP_DB_PASSWORD:?BACKUP_DB_PASSWORD 필요}
+      PG_EXPORTER_EXTEND_QUERY_PATH: /etc/postgres-exporter/queries.yaml
+    volumes:
+      - ./monitoring/postgres-exporter/queries.yaml:/etc/postgres-exporter/queries.yaml:ro
+    # 포트를 열지 않음: Prometheus가 같은 네트워크에서 pg-exporter-db1:9187로 수집
+
+  pg-exporter-db2:
+    <<: *pg-exporter
+    environment:
+      <<: *pg-exporter-env
+      DATA_SOURCE_URI: "10.10.3.12:5432/hookbook?sslmode=disable"
 
   node-exporter:
     image: prom/node-exporter:v1.13.1

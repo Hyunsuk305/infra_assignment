@@ -291,3 +291,25 @@
 - 배운 점(초안): "있으면 건너뛰기" 검사는 찾는 대상을 실제 설정 줄 형식으로 좁혀야 함(주석·설명 문구에 같은 값이 들어갈 수 있음). 설정 변경 뒤에는 적용 결과(`pg_hba_file_rules`)를 먼저 확인하고 다음 단계로
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-10] Phase 6 - 측정 준비(k6, SLO 규칙, Grafana 대시보드)와 S1 측정 스크립트
+- 맡긴 일: 대시보드 provisioning(수신 RPS, p95, 에러율, 큐, 처리 지연, CPU, DB 연결 수·잠금 대기), SLO 기록·알림 규칙(Alertmanager 없음), bastion k6 부하 스크립트와 실행 명령, sync/async 개선 전후·복제 동기/비동기 비교 절차, S1(direct → lb) 측정 스크립트와 LB 헬스체크 확인
+- AI가 만든 것:
+  - tests/k6/webhook-load.js, tests/k6/run.sh (bastion /srv/hookbook/k6/)
+  - config/monitoring/rules/slo.yml (기록 규칙 11개 + 알림 10개, 목표값은 PLAN.md 2.2·8.4의 【가정】 값)
+  - config/monitoring/grafana/provisioning/dashboards/hookbook.yml, config/monitoring/grafana/dashboards/hookbook.json (패널 14개)
+  - config/monitoring/postgres-exporter/queries.yaml (잠금 대기 세션 수), bastion compose에 pg-exporter-db1·db2 (prometheuscommunity/postgres-exporter v0.21.1), prometheus.yml에 rule_files와 postgres job
+  - tests/s1/probe.py, scripts/s1.ps1 (scenarios/S1/<시각>-<모드>-<장애>/timeline.md 작성)
+  - docs/measure.md (측정 순서, 결과 표는 모두 TBD(측정 필요))
+  - 수정: scripts/deploy.ps1(bastion 파일 추가, Prometheus·Grafana 재시작), scripts/load-images.ps1, THIRD_PARTY.md
+- 실행한 검증:
+  - 로컬 Docker: 앱+DB+postgres-exporter+Prometheus에 k6 20→60 RPS → 서명 통과, 단계별 RPS·p95·실패율 파일 저장, 1579건 모두 처리
+  - promtool check rules 21개 SUCCESS, check config SUCCESS. 대시보드 쿼리 전부 Prometheus에서 오류 없이 실행, 규칙 health 모두 ok. DB를 멈추면 PostgresPrimaryDown 조건이 1이 되는 것 확인
+  - Grafana 13.3.2에 provisioning으로 대시보드(패널 14개)가 HookBook 폴더에 올라오고 데이터 소스 쿼리 200
+  - probe.py를 TLS HAProxy 뒤 앱에 돌리고 중간에 api를 멈춤 → 503·연결 실패 기록, s1.ps1의 중단 시간 계산식으로 8.2초 계산 확인
+  - terraform fmt(.tf) 통과, validate 통과, tflint 0, trivy 0, ruff 통과, pytest 26 passed, gitleaks: 7건 모두 gitignore된 .deploy/ 안 (커밋 대상 없음)
+  - 사람 환경(VM)에서는 아직 실행하지 않음
+- 메모: `terraform fmt -recursive -check`가 사람의 terraform.tfvars, smoke/terraform.tfvars(커밋 안 됨) 서식 때문에 실패. 시크릿 파일이라 AI는 열지 않았고 .tf 파일만 따로 검사함
+- 메모: S1의 `drop` 장애는 처음에 INPUT 체인으로 썼다가, Docker가 연 포트는 FORWARD(DOCKER-USER)를 지나 INPUT 규칙이 듣지 않는다는 점을 고쳐 DOCKER-USER + conntrack 원래 포트로 바꿈 (VM에서 미확인)
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

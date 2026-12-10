@@ -1,0 +1,121 @@
+# SLI 기록 규칙 + 알림 규칙 (docs/PLAN.md 2.2 SLI·SLO, 8.4 알림). Alertmanager 없이 Prometheus Alerts 화면에서 확인
+# 목표값은 모두 PLAN.md의 【가정】 값: 수신 성공률 99.9%, 수신 p95 300ms, 처리 지연 p95 5초
+# 알림 조건(30초, 1%, 30초 지연 등)도 PLAN.md 8.4의 【가정】 값
+
+groups:
+  - name: hookbook-sli
+    interval: 5s
+    rules:
+      # 수신 RPS (노드별, 전체)
+      - record: hb:webhook_rps:rate1m
+        expr: sum by (node) (rate(hb_webhook_requests_total[1m]))
+      - record: hb:webhook_rps_total:rate1m
+        expr: sum(rate(hb_webhook_requests_total[1m]))
+
+      # SLI 1: 수신 성공률 = 2xx(accepted, duplicate) / 전체 (재시도 전 기준은 k6 요약의 first_try_fail_rate로 봄)
+      - record: hb:webhook_success_ratio:rate5m
+        expr: |
+          sum(rate(hb_webhook_requests_total{result=~"accepted|duplicate"}[5m]))
+          / sum(rate(hb_webhook_requests_total[5m]))
+      # 5xx 비율 (서버 쪽 실패: DB 불가 등)과 4xx 비율 (서명 오류 등 보낸 쪽 문제)
+      - record: hb:webhook_5xx_ratio:rate1m
+        expr: |
+          (sum(rate(hb_webhook_requests_total{result="error"}[1m])) or vector(0))
+          / sum(rate(hb_webhook_requests_total[1m]))
+      - record: hb:webhook_4xx_ratio:rate1m
+        expr: |
+          (sum(rate(hb_webhook_requests_total{result=~"invalid|bad_signature|stale"}[1m])) or vector(0))
+          / sum(rate(hb_webhook_requests_total[1m]))
+
+      # SLI 2: 수신 지연 p95 (앱 히스토그램, 초)
+      - record: hb:webhook_latency_p95:rate1m
+        expr: histogram_quantile(0.95, sum by (le) (rate(hb_webhook_latency_seconds_bucket[1m])))
+      - record: hb:webhook_latency_p95_by_node:rate1m
+        expr: histogram_quantile(0.95, sum by (le, node) (rate(hb_webhook_latency_seconds_bucket[1m])))
+
+      # SLI 3: 처리 지연 = 가장 오래된 미처리 이벤트의 나이. 5분 창의 p95
+      - record: hb:processing_lag_seconds:max
+        expr: max(hb_processing_lag_seconds)
+      - record: hb:processing_lag_p95:5m
+        expr: quantile_over_time(0.95, hb:processing_lag_seconds:max[5m])
+      - record: hb:queue_depth:max
+        expr: max(hb_queue_depth)
+
+      # 오류 예산: 99.9% 목표 → 허용 실패율 0.1%. 1시간 소진 속도(1 = 30일에 예산을 딱 다 씀)
+      - record: hb:error_budget_burn_rate:1h
+        expr: |
+          (1 - (sum(rate(hb_webhook_requests_total{result=~"accepted|duplicate"}[1h]))
+                / sum(rate(hb_webhook_requests_total[1h])))) / 0.001
+
+  - name: hookbook-alerts
+    rules:
+      - alert: AppInstanceDown
+        expr: up{job="api"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "api {{ $labels.node }} 수집 실패 30초 (앱 또는 VM 다운)"
+
+      - alert: WebhookErrorRateHigh
+        expr: hb:webhook_5xx_ratio:rate1m > 0.01
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "웹훅 5xx 비율 {{ $value | humanizePercentage }} (1% 초과 1분)"
+
+      - alert: WebhookLatencyP95High
+        expr: hb:webhook_latency_p95:rate1m > 0.3
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "웹훅 응답 p95 {{ $value | humanizeDuration }} (SLO 300ms 초과 2분)"
+
+      - alert: ErrorBudgetFastBurn
+        # 1시간 동안 예산을 14.4배 속도로 쓰면 30일 예산의 2%를 1시간에 소진
+        expr: hb:error_budget_burn_rate:1h > 14.4
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "오류 예산 소진 속도 {{ $value | printf \"%.1f\" }}배 (99.9% SLO)"
+
+      - alert: QueueLagHigh
+        expr: hb:processing_lag_seconds:max > 30
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "처리 지연 {{ $value | humanizeDuration }} (30초 초과 1분, SLO p95 5초)"
+
+      - alert: PostgresPrimaryDown
+        # 쓰기 가능한 DB(Primary)가 하나도 없음 = 수집되는(pg_up=1) DB 중 복제본이 아닌 것이 0개
+        expr: count((pg_up == 1) and on (instance) (pg_replication_is_replica == 0)) == 0 or absent(pg_up == 1)
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "쓰기 가능한 PostgreSQL이 없음 30초 (페일오버 필요: docs/db-failover.md)"
+
+      - alert: PostgresTwoPrimaries
+        # 스플릿 브레인: 쓰기 가능한 DB가 2개
+        expr: count((pg_up == 1) and on (instance) (pg_replication_is_replica == 0)) > 1
+        for: 10s
+        labels: { severity: critical }
+        annotations:
+          summary: "쓰기 가능한 PostgreSQL이 2개 (스플릿 브레인, 옛 Primary 펜싱 필요)"
+
+      - alert: ReplicationLagHigh
+        expr: max(pg_replication_lag_seconds and on (instance) pg_replication_is_replica == 1) > 30
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "복제 지연 {{ $value | humanizeDuration }} (30초 초과)"
+
+      - alert: BadSignatureSpike
+        expr: sum(increase(hb_webhook_requests_total{result="bad_signature"}[1m])) > 20
+        labels: { severity: warning }
+        annotations:
+          summary: "서명 오류 분당 {{ $value | printf \"%.0f\" }}건 (20건 초과, S4 위조 의심)"
+
+      - alert: ForgedEventRejected
+        expr: sum(increase(hb_pg_verify_failures_total[5m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Mock PG 재확인 실패 {{ $value | printf \"%.0f\" }}건 (5분, S4 위조 이벤트)"

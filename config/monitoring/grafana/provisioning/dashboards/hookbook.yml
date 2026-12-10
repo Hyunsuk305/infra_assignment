@@ -1,0 +1,9 @@
+# 대시보드 JSON을 파일에서 읽어 등록 (config/monitoring/grafana/dashboards/*.json)
+apiVersion: 1
+providers:
+  - name: hookbook
+    folder: HookBook
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

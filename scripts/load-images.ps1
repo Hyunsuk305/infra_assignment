@@ -35,13 +35,14 @@ $BuildImages = [ordered]@{
 $PostgresImage   = "postgres:17.12"
 $HaproxyImage    = "haproxy:3.4.9"              # 12/7 기준 lts 태그와 같은 이미지
 $NodeExporter    = "prom/node-exporter:v1.13.1"
+$PgExporter      = "prometheuscommunity/postgres-exporter:v0.21.1"
 $PrometheusImage = "prom/prometheus:v3.16.0"
 $GrafanaImage    = "grafana/grafana:13.3.2"
 $K6Image         = "grafana/k6:1.8.3"           # 2.x는 스크립트 문법 변경 가능성이 있어 1.x 사용
 
 # VM별로 넣을 이미지
 $Plan = [ordered]@{
-    "hb-bastion" = @("hookbook-mockpg:dev", $PostgresImage, $PrometheusImage, $GrafanaImage, $K6Image, $NodeExporter)  # postgres:17은 pg_dump/pg_restore용
+    "hb-bastion" = @("hookbook-mockpg:dev", $PostgresImage, $PrometheusImage, $GrafanaImage, $K6Image, $NodeExporter, $PgExporter)  # postgres:17은 pg_dump/pg_restore용
     "hb-db-1"    = @($PostgresImage, $NodeExporter)
     "hb-db-2"    = @($PostgresImage, $NodeExporter)
 }

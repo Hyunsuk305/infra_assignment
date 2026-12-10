@@ -43,5 +43,6 @@ PC에서 `docker pull` → `docker save` → VM에서 `docker load`로만 반입
 | `grafana/grafana` | 13.3.2 | AGPL-3.0 | https://hub.docker.com/r/grafana/grafana | https://github.com/grafana/grafana | bastion |
 | `grafana/k6` | 1.8.3 | AGPL-3.0 | https://hub.docker.com/r/grafana/k6 | https://github.com/grafana/k6 | bastion |
 | `prom/node-exporter` | v1.13.1 | Apache-2.0 | https://hub.docker.com/r/prom/node-exporter | https://github.com/prometheus/node_exporter | bastion, app-1, app-2, db-1 |
+| `prometheuscommunity/postgres-exporter` | v0.21.1 | Apache-2.0 | https://hub.docker.com/r/prometheuscommunity/postgres-exporter | https://github.com/prometheus-community/postgres_exporter | bastion (DB 연결 수·잠금 대기·복제 지표, 12/10 추가) |
 
 GPL·AGPL 이미지(HAProxy, Grafana, k6)는 수정 없이 실행만 하고, 수정본을 배포하지 않으므로 소스 공개 의무가 생기지 않는 사용 방식입니다.
