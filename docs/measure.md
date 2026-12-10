@@ -32,6 +32,13 @@
 | http://127.0.0.1:19090/alerts | 알림 규칙 10개, 모두 Inactive (초록) |
 | http://127.0.0.1:13000 → HookBook 폴더 → "HookBook 측정 (Phase 6)" | 패널 14개, "수집 상태"에 db-2 Primary 여부 = 1 |
 
+Alerts가 "No rules found"이거나 대시보드가 없으면 파일 권한 문제입니다 (12/10 실제 발생). 컨테이너 사용자(Prometheus 65534, Grafana 472)가 못 읽으면 Prometheus는 **오류 로그 없이** 규칙 0개로 뜹니다. 재배포하면 고쳐지고, 바로 고치려면 bastion에서:
+```bash
+cd /srv/hookbook && ls -ld monitoring/rules monitoring/grafana/dashboards monitoring/grafana/provisioning/dashboards
+chmod -R a+rX monitoring k6 && docker compose restart prometheus grafana
+docker compose exec -T prometheus promtool check rules /etc/prometheus/rules/slo.yml
+```
+
 VM 시계 확인 (타임라인 비교용, 각 VM에서):
 ```bash
 timedatectl | grep -E "synchronized|Local time"

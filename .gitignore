@@ -13,6 +13,7 @@ __pycache__/
 
 # --- 추가: plan 파일에는 실제 IP·변수 값이 들어갈 수 있음 ---
 *.tfplan
+*.plan
 tf.plan
 plan.json
 kubeconfig
@@ -27,3 +28,6 @@ kubeconfig
 
 # --- 추가: VM 배포용 시크릿(.env), 인증서 (scripts/deploy.ps1) ---
 .deploy/
+
+# --- 추가: 패치한 Terraform provider 빌드 결과 (scripts/build-provider.ps1) ---
+.provider-build/

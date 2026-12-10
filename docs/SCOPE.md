@@ -44,6 +44,19 @@
 - `entry_mode`를 바꾸는 `terraform plan` diff가 S1의 "Terraform 변경 내역" 증거가 됩니다.
 - keepalived 설정은 `config/app/keepalived.conf.tmpl` (unicast, `track_script`로 HAProxy 확인, app-1 priority 110 / app-2 100).
 
+#### 실제 구현과 한계: `entry_mode = "lb"` (12/10)
+- 실제 Terraform 값은 `"vip"`가 아니라 `"lb"`(CloudStack 가상 라우터 로드 밸런서, `cloudstack_loadbalancer_rule`, round-robin 443)입니다 (Phase 3).
+- **출발지가 사라짐**: 가상 라우터 LB가 연결을 대신 맺어 app의 HAProxy에는 모든 요청이 `10.10.2.1`(app 티어 가상 라우터)에서 온 것으로 보입니다. 전환 직후 웹훅이 전부 403(`PR--`)이었고, `config/app/webhook_src.lst`에 `10.10.2.1/32`를 추가했습니다. 그래서 **LB 뒤에서는 HAProxy의 출발지 IP 허용 목록이 사실상 의미가 없습니다** (LB를 지나온 요청은 모두 같은 주소).
+- 남는 보호 장치:
+  | 층 | 내용 | 상태 |
+  |---|---|---|
+  | Network ACL (app 티어 443) | `admin_cidrs`, `webhook_source_cidrs`만 허용. 가상 라우터가 LB로 넘기기 전에 원래 출발지로 검사하는 것으로 추정 | 추정, 미확인 |
+  | LB 규칙 `cidrlist` | provider 0.7.0에 있음 (`Optional`, `ForceNew` = 바꾸면 LB를 지우고 다시 만듦). 지금은 비어 있음 | 미적용: LB가 Terraform state에 없음(provider Read panic, 아래), 가상 라우터에서 실제로 막는지도 미확인 |
+  | 앱 | HMAC 서명 + 타임스탬프 ±300초 + event_id 중복 차단, 관리자 API 키 | 동작 |
+- 관리자 화면 (12/10 결정): `admin_src.lst`에 LB 주소를 넣지 않고 bastion `10.10.1.10/32`를 추가. lb 모드에서는 `ssh -N -L 9443:10.10.2.11:443 hb-bastion`으로 LB를 거치지 않고 app에 직접 접속 → 관리자 경로의 출발지 제한(SSH 키 + IP)이 유지됨. 대가: app-1이 죽으면 터널 주소를 app-2(10.10.2.12)로 바꿔야 함
+- 원래 출발지를 HAProxy까지 넘기는 방법(PROXY protocol, X-Forwarded-For)은 가상 라우터 LB 설정에 없어 쓸 수 없습니다 (provider 인자는 `algorithm`, 포트, `protocol`, `cidrlist`, `member_ids`, `certificate_id`뿐).
+- provider 0.7.0 버그: LB 규칙 Read가 자동 확장 그룹 조회(`listAutoScaleVmGroups`) 실패 시 nil을 읽어 panic → apply 중 LB는 만들어졌지만 state에 없음. 대응: v0.7.0에 nil 확인 두 줄을 패치해 PC에서 빌드하고(dev_overrides) LB를 import (docs/provider-patch.md, 12/10 승인).
+
 ### 2.3 확장 증거
 `app_count`(기본 2)를 3으로 바꾼 `terraform plan` 결과를 캡처합니다(② 부하 분산·확장). apply까지는 하지 않아도 됩니다.
 

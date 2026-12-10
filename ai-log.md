@@ -313,3 +313,52 @@
 - 메모: S1의 `drop` 장애는 처음에 INPUT 체인으로 썼다가, Docker가 연 포트는 FORWARD(DOCKER-USER)를 지나 INPUT 규칙이 듣지 않는다는 점을 고쳐 DOCKER-USER + conntrack 원래 포트로 바꿈 (VM에서 미확인)
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-10] Phase 6 보완 - 사례 7: bastion 재배포 뒤 SLO 규칙·대시보드가 안 보임 (파일 권한)
+- 맡긴 일: Prometheus Alerts "No rules found", Grafana에 HookBook 대시보드 없음 (Targets는 postgres까지 UP). 마운트·경로·권한 확인 후 수정
+- 증상: (사람이 작성 — 재시작 로그, `ls -ld` 결과)
+- 원인(로컬 재현으로 확인): 새로 올린 monitoring/rules, grafana/dashboards, grafana/provisioning/dashboards를 컨테이너 사용자(Prometheus 65534, Grafana 472)가 읽을 수 없으면
+  - Prometheus: rule_files glob이 아무것도 못 찾아 **오류 로그 없이** 규칙 0개 ("No rules found")
+  - Grafana: `can't read dashboard provisioning files ... permission denied` 로그, 대시보드 없음
+  - 경로·마운트 설정은 맞았음 (같은 파일로 로컬 Prometheus 21개 규칙, Grafana 대시보드 확인). DB 쪽은 이미 `chmod -R a+rX sql`을 하고 있었는데, 12/10에 bastion에 새 폴더를 넣으면서 같은 처리를 빠뜨림 (AI 누락)
+- AI가 만든 것: scripts/deploy.ps1 (bastion 준비 단계에 `chmod -R a+rX monitoring k6`, 재시작 뒤 컨테이너 사용자로 `promtool check rules`와 Grafana 파일 읽기 확인 — 못 읽으면 배포가 실패), docs/measure.md 1장 (바로 고치는 명령)
+- 실행한 검증: 로컬 Docker 볼륨에서 uid 1000 소유 700/600으로 재현 → Prometheus 규칙 그룹 0개, Grafana 검색 결과 없음 + permission denied 로그. `chmod -R a+rX` 뒤 Prometheus 2그룹(11+10개), Grafana HookBook 폴더 확인. deploy.ps1 문법 검사 오류 0. VM에서는 미확인
+- 배운 점(초안): 컨테이너에 마운트하는 새 설정 폴더를 추가할 때는 컨테이너 uid가 읽을 수 있는지를 배포 단계에 넣고, "조용히 0개"가 되는 도구는 배포 뒤 개수·읽기를 직접 확인
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-10] Phase 6 보완 - 사례 8: entry_mode=lb 전환 뒤 웹훅 전부 403 (LB가 출발지를 바꿈)
+- 맡긴 일: lb 전환 뒤 웹훅 403 대응(허용 목록), 관리자 화면 영향 확인, LB 규칙의 출발지 CIDR 옵션 확인, 한계 기록
+- 증상: app-1·app-2 모두 요청은 받지만 HAProxy 로그 출발지가 `10.10.2.1`(app 티어 가상 라우터)이고 `PR--`(http-request deny)로 403. measure.md 4.3에 미리 적어 둔 위험과 같음
+- 원인: CloudStack 가상 라우터 LB가 TCP 연결을 대신 맺음(프록시) → 원래 출발지(bastion 10.10.1.x)가 HAProxy까지 오지 않음
+- AI가 만든 것: config/app/webhook_src.lst(`10.10.2.1/32` 추가), docs/SCOPE.md 2.2 "실제 구현과 한계" (출발지 소실, 남는 보호 장치, cidrlist 옵션, provider panic)
+- 확인한 것: provider 0.7.0 소스의 `cloudstack_loadbalancer_rule`에 `cidrlist`(Optional, ForceNew)가 있음. PROXY protocol·X-Forwarded-For 인자는 없음. app 티어 ACL 443은 admin_cidrs·webhook_source_cidrs만 허용(가상 라우터가 원래 출발지로 검사하는지는 미확인)
+- 관리자 화면: admin_src.lst(10.0.0.10/32)도 같은 이유로 LB를 거치면 403 → 대안 제안만 하고 수정은 사람 결정 대기
+- 실행한 검증: 설정·문서만 변경. gitleaks(바뀐 파일 3개) 유출 없음. VM에서는 미확인
+- 메모: provider 패치 작업은 사용자 요청으로 중단. 중단 때 남은 빈 패치 파일(terraform/provider-patch/)은 AI가 지움
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-10] Phase 6 보완 - 관리자 화면 접속 경로 (lb 모드)
+- 맡긴 일: 사례 8의 관리자 화면 403 대안 중 "bastion 경유 터널" 적용
+- AI가 만든 것: config/app/admin_src.lst(bastion 10.10.1.10/32 추가, LB 주소 10.10.2.1은 일부러 제외), README.md 접속 표, scripts/deploy.ps1 완료 안내, docs/SCOPE.md 2.2 결정 기록
+- 실행한 검증: Terraform 변경 없음 (app 티어 ACL 443은 이미 webhook_source_cidrs 10.10.1.0/24 허용, VPC 안 egress 전체 허용 확인). deploy.ps1 문법 검사, gitleaks. VM에서는 미확인
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-10] Phase 3 보완 - 사례 9: provider v0.7.0 LB 규칙 Read panic → 로컬 패치 빌드
+- 맡긴 일: entry_mode=lb apply 중 panic(`resource_cloudstack_loadbalancer_rule.go:274`) 원인 확인, state 맞추는 방법, 버전 변경 검토 → 사람이 "패치한 provider(A)" 선택. 함께 .gitignore에 `*.plan`, deploy.ps1이 HAProxy 설정·허용 목록이 바뀌면 재시작
+- 원인: Read가 `listAutoScaleVmGroups` 실패 시 경고만 남기고 nil 결과의 길이를 읽음(Update 403번 줄도 같음). 설정으로 피할 수 없음. v0.6.0도 같은 코드, v0.5.0 이하는 `cloudstack_network_acl_ruleset`이 없어 못 씀, main도 미수정 (GitHub 소스 비교)
+- AI가 만든 것: terraform/provider-patch/0001-lb-rule-asg-nil-check.patch(2줄), scripts/build-provider.ps1(Docker 안 Go로 v0.7.0 태그 커밋 확인 → 패치 → Windows 빌드, dev_overrides 설정 파일 생성), docs/provider-patch.md(import 절차), THIRD_PARTY.md, docs/SCOPE.md, .gitignore(`*.plan`, `.provider-build/`), scripts/deploy.ps1(app: 올리기 전후 haproxy.cfg·*_src.lst 해시 비교 → 바뀌면 `haproxy -c` 검사 후 HAProxy 재시작)
+- 실행한 검증: 패치가 깨끗한 v0.7.0에 적용됨(git apply --check), 로컬 빌드 성공(45.1MB), dev_overrides로 `terraform validate` 통과 + 패치 전후 `providers schema -json` 동일. fmt(.tf)·validate·tflint 0·trivy 0·ruff·pytest 26 passed·gitleaks(커밋 대상 없음). 실제 CloudStack에서 Read·import는 미확인 (VPN 필요, 사람이 실행)
+- 메모: 첫 빌드는 docker에 bash 스크립트를 인자로 넘겨 exit 125 → 스크립트를 파일로 넘기게 고침
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-10] Phase 3 보완 - LB import 뒤 replace 대응 (ignore_changes)
+- 맡긴 일: import 성공 뒤 plan이 `network_id` forces replacement, description 빈 값 → `lifecycle { ignore_changes = [network_id, description] }`로 No changes, 이유 기록, 새로 만들 때 network_id가 쓰이는지 확인
+- 확인한 원인(provider 0.7.0 소스): Read는 network_id를 state에 값이 있을 때만 채우고, description은 아예 읽지 않음 → import한 자원은 두 값이 빈 채로 남음. "VPC LB를 못 읽는다"기보다 import한 자원을 채우지 않는 동작
+- AI가 만든 것: terraform/entry.tf(lifecycle + 주석), docs/provider-patch.md 7장
+- 실행한 검증: provider Create가 설정의 network_id를 그대로 넘기는 것 확인(소스). 별도 임시 폴더에서 `terraform_data` + ignore_changes로 "만들 때는 설정값, 이후 변경은 무시" 확인. fmt(.tf)·validate·tflint 0·trivy 0. 실제 plan No changes는 사람이 확인
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

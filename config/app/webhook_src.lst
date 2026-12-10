@@ -1,2 +1,5 @@
 # /webhooks를 보낼 수 있는 출발지 (terraform webhook_source_cidrs와 맞춤). 한 줄에 하나
 10.10.1.0/24
+# entry_mode="lb": CloudStack LB(가상 라우터 haproxy)가 연결을 대신 맺어 출발지가 app 티어 가상 라우터 주소로 바뀜 (12/10 확인)
+# 그래서 LB를 거친 요청은 원래 출발지를 여기서 구분할 수 없음. 출발지 제한은 Network ACL 443 규칙과 서명 검증이 맡음 (docs/SCOPE.md 2.2)
+10.10.2.1/32

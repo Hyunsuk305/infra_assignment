@@ -158,8 +158,10 @@ function Get-Files([string]$Role) {
 $PreUp = @{
     # postgres 컨테이너(uid 999)가 init SQL과 pg_hba.conf를 읽을 수 있게 읽기 권한을 보장
     "db"      = "chmod -R a+rX $Remote/sql && chmod a+r $Remote/pg_hba.conf && sudo bash $Remote/mount-data-disk.sh $DataDevice /srv/data && sudo mkdir -p /srv/data/pgdata"
+    # 컨테이너 사용자(Prometheus·exporter 65534, Grafana 472, k6 12345)가 마운트한 설정을 읽을 수 있게 읽기 권한 보장
+    # (권한이 없으면 Prometheus는 오류 없이 "No rules found", Grafana는 대시보드 없음. 시크릿 없는 폴더만)
     # 백업 볼륨 마운트 + 5분 백업 timer 설치 (config/backup/)
-    "bastion" = "sudo bash $Remote/mount-data-disk.sh $DataDevice /srv/backup && sudo install -m 644 $Remote/backup/hb-backup.service $Remote/backup/hb-backup.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now hb-backup.timer"
+    "bastion" = "chmod -R a+rX $Remote/monitoring $Remote/k6 && sudo bash $Remote/mount-data-disk.sh $DataDevice /srv/backup && sudo install -m 644 $Remote/backup/hb-backup.service $Remote/backup/hb-backup.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now hb-backup.timer"
     # haproxy 컨테이너는 uid 99(haproxy)로 실행되므로 개인키 파일 소유자를 맞춤
     "app"     = "sudo chown 99:99 $Remote/tls/hb.pem && sudo chmod 600 $Remote/tls/hb.pem"
 }
@@ -186,6 +188,9 @@ foreach ($h in $Selected) {
     Write-Host "== [$h] 파일 올리기 ($role)" -ForegroundColor Cyan
     # 이전 배포에서 소유자가 바뀐 파일(tls/hb.pem)도 덮어쓸 수 있게 소유자를 되돌림
     Invoke-Native ssh @($h, "sudo mkdir -p $Remote && sudo chown -R `$(id -u):`$(id -g) $Remote")
+    # HAProxy는 설정·허용 목록을 시작할 때만 읽고, 파일 내용만 바뀌면 compose up이 다시 만들지 않음 → 올리기 전후 비교
+    $HaproxySum = "cd $Remote 2>/dev/null && cat haproxy.cfg admin_src.lst webhook_src.lst 2>/dev/null | sha256sum"
+    if ($role -eq "app") { $haproxyBefore = (Invoke-Native ssh @($h, $HaproxySum)) -join "" }
     Invoke-Native scp @("-q", "-r", $stage, "${h}:/srv/")
     Invoke-Native ssh @($h, "chmod 600 $Remote/.env")
 
@@ -209,6 +214,12 @@ foreach ($h in $Selected) {
         Invoke-Native ssh @($h, "cd $Remote && docker compose up -d && docker compose ps")
     }
 
+    if ($role -eq "app" -and ((Invoke-Native ssh @($h, $HaproxySum)) -join "") -ne $haproxyBefore) {
+        # 설정 검사를 먼저 해서, 틀린 설정이면 재시작하지 않고 멈춤 (지금 떠 있는 HAProxy는 그대로)
+        Write-Host "== [$h] haproxy.cfg·허용 목록이 바뀜 → 설정 검사 후 HAProxy 재시작" -ForegroundColor Cyan
+        Invoke-Native ssh @($h, "cd $Remote && docker compose exec -T haproxy haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg </dev/null && docker compose restart haproxy")
+    }
+
     if ($role -eq "db") {
         Write-Host "== [$h] DB 역할·스키마 확인" -ForegroundColor Cyan
         Invoke-Native ssh @($h, "bash $Remote/check-init.sh")
@@ -220,6 +231,9 @@ foreach ($h in $Selected) {
         # 설정 파일만 바뀌면 compose up이 컨테이너를 다시 만들지 않으므로, 규칙·대시보드를 다시 읽게 재시작
         Write-Host "== [$h] Prometheus·Grafana 재시작 (규칙·대시보드 다시 읽기)" -ForegroundColor Cyan
         Invoke-Native ssh @($h, "cd $Remote && docker compose restart prometheus grafana")
+        # 컨테이너 사용자로 실제로 읽히는지 확인 (못 읽으면 여기서 실패)
+        Write-Host "== [$h] 규칙·대시보드 마운트 확인" -ForegroundColor Cyan
+        Invoke-Native ssh @($h, "cd $Remote && docker compose exec -T prometheus promtool check rules /etc/prometheus/rules/slo.yml </dev/null && docker compose exec -T grafana sh -c 'id -u && test -r /etc/grafana/provisioning/dashboards/hookbook.yml && test -r /var/lib/grafana/dashboards/hookbook.json && echo grafana: dashboard files readable' </dev/null")
         Write-Host "== [$h] 백업 timer 상태" -ForegroundColor Cyan
         Invoke-Native ssh @($h, "systemctl list-timers hb-backup.timer --no-pager")
     }
@@ -229,7 +243,8 @@ foreach ($h in $Selected) {
     if (Test-Path $StageRoot) { Remove-Item -Recurse -Force $StageRoot }
 }
 
-Write-Host "완료. 관리자 화면: https://<entry_public_ip>/admin/" -ForegroundColor Green
+Write-Host "완료. 관리자 화면: https://<entry_public_ip>/admin/ (entry_mode=direct)" -ForegroundColor Green
+Write-Host "  entry_mode=lb면: ssh -N -L 9443:10.10.2.11:443 hb-bastion 연 뒤 https://127.0.0.1:9443/admin/" -ForegroundColor Green
 Write-Host "bastion 화면은 SSH 터널을 연 뒤 접속 (PC 8080 충돌을 피해 18080/13000/19090 사용):" -ForegroundColor Green
 Write-Host "  ssh -N -L 18080:127.0.0.1:8080 -L 13000:127.0.0.1:3000 -L 19090:127.0.0.1:9090 hb-bastion"
 Write-Host "  쇼핑몰 http://127.0.0.1:18080/  Grafana http://127.0.0.1:13000/  Prometheus http://127.0.0.1:19090/"

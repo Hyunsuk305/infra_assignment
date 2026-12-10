@@ -1,0 +1,22 @@
+{
+  "run_id": "s1-lb-1210-225030",
+  "target": "https://10.0.1.72/webhooks/payments",
+  "finished_at": "2026-12-10T13:53:41.237Z",
+  "total": {
+    "requests": 5880,
+    "rps": 30.9,
+    "p95_ms": 1856.2,
+    "first_try_fail_rate": 0.022565742714996447,
+    "retries": 252,
+    "gave_up": 50
+  },
+  "stages": [
+    {
+      "target_rps": 30,
+      "seconds": 190,
+      "achieved_rps": 29.6,
+      "p95_ms": 1856.2,
+      "first_try_fail_rate": 0.022565742714996447
+    }
+  ]
+}

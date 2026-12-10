@@ -57,7 +57,8 @@ ssh -N -L 18080:127.0.0.1:8080 -L 13000:127.0.0.1:3000 -L 19090:127.0.0.1:9090 h
 | `http://127.0.0.1:18080/` | 가상 쇼핑몰 + Mock PG 콘솔 |
 | `http://127.0.0.1:13000/` | Grafana (admin / bastion `.env`의 `GRAFANA_ADMIN_PASSWORD`) |
 | `http://127.0.0.1:19090/` | Prometheus (Status → Targets에서 수집 상태 확인) |
-| `https://<entry_public_ip>/admin/` | 관리자 대시보드 (터널 없이 바로, 자체 서명 인증서 경고는 무시) |
+| `https://<entry_public_ip>/admin/` | 관리자 대시보드, `entry_mode="direct"`일 때 (터널 없이 바로, 자체 서명 인증서 경고는 무시) |
+| `https://127.0.0.1:9443/admin/` | 관리자 대시보드, `entry_mode="lb"`일 때. LB가 출발지를 바꿔 진입점으로는 403이므로 bastion을 거쳐 app-1에 직접: `ssh -N -L 9443:10.10.2.11:443 hb-bastion` (app-1이 죽었으면 `10.10.2.12`) |
 
 PC 쪽 포트를 8080 대신 18080처럼 바꾼 이유: PC의 8080은 다른 프로그램이 쓰고 있을 수 있음. 창을 닫으면 터널도 닫힙니다.
 

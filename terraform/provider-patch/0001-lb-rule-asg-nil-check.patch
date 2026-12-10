@@ -1,0 +1,28 @@
+From: HookBook infra assignment (local patch)
+Subject: [PATCH] loadbalancer_rule: do not dereference nil autoscale group list
+
+listAutoScaleVmGroups가 실패하면(권한 없음 등) asgGroups가 nil인데 그대로 읽어 panic.
+provider v0.7.0 (태그 커밋 7a9e48bccf03f4e78881560203c5d09c6baabf9d) 기준. Read 274번 줄, Update 403번 줄.
+---
+diff --git a/cloudstack/resource_cloudstack_loadbalancer_rule.go b/cloudstack/resource_cloudstack_loadbalancer_rule.go
+index 1c53f17..ec6bee6 100644
+--- a/cloudstack/resource_cloudstack_loadbalancer_rule.go
++++ b/cloudstack/resource_cloudstack_loadbalancer_rule.go
+@@ -271,7 +271,7 @@ func resourceCloudStackLoadBalancerRuleRead(d *schema.ResourceData, meta interfa
+ 		log.Printf("[WARN] Failed to check for autoscale VM groups during read: %s", err)
+ 	}
+ 
+-	if len(asgGroups.AutoScaleVmGroups) > 0 {
++	if err == nil && asgGroups != nil && len(asgGroups.AutoScaleVmGroups) > 0 {
+ 		log.Printf("[DEBUG] Load balancer rule %s is managed by %d autoscale VM group(s), current members: %v",
+ 			d.Id(), len(asgGroups.AutoScaleVmGroups), mbs)
+ 
+@@ -400,7 +400,7 @@ func resourceCloudStackLoadBalancerRuleUpdate(d *schema.ResourceData, meta inter
+ 			log.Printf("[WARN] Failed to check for autoscale VM groups: %s", err)
+ 		}
+ 
+-		if len(asgGroups.AutoScaleVmGroups) > 0 {
++		if err == nil && asgGroups != nil && len(asgGroups.AutoScaleVmGroups) > 0 {
+ 			log.Printf("[INFO] Load balancer rule %s is managed by %d autoscale VM group(s), handling member updates carefully",
+ 				d.Id(), len(asgGroups.AutoScaleVmGroups))
+ 

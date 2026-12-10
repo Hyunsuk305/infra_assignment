@@ -1,3 +1,7 @@
-# /admin, /api/admin에 접속할 수 있는 출발지 (terraform admin_cidrs와 맞춤). 한 줄에 하나
-# 10.0.0.10/32 = VPN NAT 주소 (VPN으로 들어온 관리 PC가 VM에서는 이 주소로 보임). 빼면 관리자 화면이 403
+# /admin, /api/admin에 접속할 수 있는 출발지 (terraform admin_cidrs + bastion). 한 줄에 하나
+# 10.0.0.10/32 = VPN NAT 주소 (VPN으로 들어온 관리 PC가 VM에서는 이 주소로 보임). entry_mode="direct"일 때 https://<진입점>/admin/
 10.0.0.10/32
+# 10.10.1.10/32 = bastion. entry_mode="lb"에서는 LB가 출발지를 10.10.2.1로 바꾸므로 관리자 화면은 LB를 거치지 않고
+# bastion SSH 터널로 app에 직접 접속 (ssh -N -L 9443:10.10.2.11:443 hb-bastion → https://127.0.0.1:9443/admin/, docs/SCOPE.md 2.2)
+# LB 주소(10.10.2.1)는 일부러 넣지 않음: 넣으면 관리자 경로가 API 키로만 보호됨
+10.10.1.10/32
