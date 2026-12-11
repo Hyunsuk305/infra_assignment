@@ -7,7 +7,7 @@
 
 | 파일 | 하는 일 |
 |---|---|
-| `tests/k6/webhook-load.js` | HMAC 서명 웹훅을 단계별 RPS로 보냄. event_id `{RUN_ID}-{VU}-{ITER}`, 2xx가 아니면 최대 3회 재시도. 단계별 RPS·p95·실패율을 파일로 저장 |
+| `tests/k6/webhook-load.js` | HMAC 서명 웹훅을 단계별 RPS로 보냄. event_id `{RUN_ID}-{VU}-{ITER}`, 보내기 전에 결제를 Mock PG `POST /api/payments`로 등록(VERIFY_WITH_PG=true 대비, 웹훅 지표와 분리), 2xx가 아니면 최대 3회 재시도. 단계별 RPS·p95·실패율을 파일로 저장 |
 | `tests/k6/run.sh` (bastion `/srv/hookbook/k6/run.sh`) | bastion `.env`에서 `ENTRY_PUBLIC_IP`, `MOCKPG_KEY_ID`, `MOCKPG_SECRET`를 읽어 k6 컨테이너 실행. 결과는 `/srv/hookbook/k6-results/<RUN_ID>-summary.{txt,json}` |
 | `config/monitoring/rules/slo.yml` | SLI 기록 규칙 + 알림 규칙 (PLAN.md 2.2, 8.4의 【가정】 목표값) |
 | `config/monitoring/grafana/dashboards/hookbook.json` | 대시보드 "HookBook 측정 (Phase 6)": SLO 현재값 4칸 + 수신 RPS, p95, 에러율, 큐, 처리 지연, CPU, DB 연결 수, 잠금 대기, 복제 지연, 수집 상태 (같은 시간축) |
@@ -168,7 +168,7 @@ cd /srv/hookbook && docker compose logs --since 2m haproxy | tail -5
 
 | SLI (기록 규칙) | 목표 | 알림 |
 |---|---|---|
-| `hb:webhook_success_ratio:rate5m` 수신 성공률 | ≥ 99.9% | `ErrorBudgetFastBurn` (1시간 소진 속도 > 14.4) |
+| `hb:webhook_success_ratio:rate5m` 수신 성공률 = 2xx ÷ (2xx + 5xx), 4xx 제외 (보안은 `BadSignatureSpike`) | ≥ 99.9% | `ErrorBudgetFastBurn` (1시간 소진 속도 > 14.4) |
 | `hb:webhook_latency_p95:rate1m` 수신 p95 | ≤ 300ms | `WebhookLatencyP95High` (2분) |
 | `hb:processing_lag_p95:5m` 처리 지연 p95 | ≤ 5초 | `QueueLagHigh` (지연 > 30초 1분) |
 | `hb:webhook_5xx_ratio:rate1m` | - | `WebhookErrorRateHigh` (> 1% 1분) |

@@ -2,7 +2,9 @@
 //   - 진입점 https://<ENTRY>/webhooks/payments 로 HMAC 서명된 웹훅을 단계별 RPS로 보냄
 //   - event_id = {RUN_ID}-{VU}-{ITER} (대사용), 2xx가 아니면 같은 event_id로 최대 3회 재시도
 //   - 단계별 지표는 stage 태그(목표 RPS)로 나눠서 요약 파일에 저장
-// 환경 변수: TARGET, KEY_ID, SECRET(필수), RUN_ID, STAGES("10:180,50:180,..." = RPS:초), OUT_DIR
+//   - 웹훅을 보내기 전에 결제를 Mock PG에 등록 (실제 PG처럼 "결제 생성 → 웹훅"). VERIFY_WITH_PG=true에서
+//     워커의 재확인이 통과하도록. 등록 요청은 kind:register 태그라 웹훅 지표(kind:webhook)에 섞이지 않음
+// 환경 변수: TARGET, KEY_ID, SECRET(필수), MOCKPG_URL(비우면 등록 안 함), RUN_ID, STAGES("10:180,50:180,..." = RPS:초), OUT_DIR
 import http from 'k6/http';
 import crypto from 'k6/crypto';
 import exec from 'k6/execution';
@@ -14,6 +16,7 @@ const KEY_ID = __ENV.KEY_ID || 'k1';
 const SECRET = __ENV.SECRET;
 const RUN_ID = __ENV.RUN_ID || `run${Date.now()}`;
 const OUT_DIR = __ENV.OUT_DIR || '/results';
+const MOCKPG_URL = __ENV.MOCKPG_URL || '';
 // 기본: PLAN.md M1 — 10 → 50 → 100 → 150 RPS, 단계별 3분
 const STAGES = (__ENV.STAGES || '10:180,50:180,100:180,150:180').split(',').map((s) => {
   const [rps, sec] = s.split(':').map(Number);
@@ -24,6 +27,7 @@ if (!TARGET || !SECRET) throw new Error('TARGET, SECRET 환경 변수가 필요�
 const firstTryFailed = new Rate('hb_first_try_failed'); // 재시도 전 기준 실패율 (SLI: 수신 성공률)
 const retries = new Counter('hb_retries');
 const gaveUp = new Counter('hb_gave_up'); // 4번 모두 실패 (유실 후보)
+const registerFailed = new Counter('hb_register_failed'); // Mock PG 등록 실패 (그 결제는 재확인에서 거부될 수 있음)
 
 // 단계마다 즉시 RPS를 바꾸고(0초 램프) 그 RPS를 유지
 const rampStages = [];
@@ -35,7 +39,8 @@ const maxRps = Math.max(...STAGES.map((s) => s.rps));
 
 const thresholds = {
   // 【가정】 PLAN.md 9장: p95 < 300ms, 실패율 < 0.1%. 단계별 값도 요약에 나오도록 태그별 기준을 둠
-  http_req_duration: ['p(95)<300'],
+  'http_req_duration{kind:webhook}': ['p(95)<300'],
+  'http_reqs{kind:webhook}': ['count>=0'], // 전체 웹훅 수·RPS (등록 요청 제외)
   hb_first_try_failed: ['rate<0.001'],
 };
 for (const st of STAGES) {
@@ -54,7 +59,8 @@ export const options = {
       startRate: STAGES[0].rps,
       timeUnit: '1s',
       preAllocatedVUs: Math.max(50, maxRps),
-      maxVUs: maxRps * 4,
+      // 낮은 RPS(예: 5)에서도 maxVUs >= preAllocatedVUs 가 되게
+      maxVUs: Math.max(50, maxRps) * 4,
       stages: rampStages,
     },
   },
@@ -85,6 +91,7 @@ export default function () {
     currency: 'KRW',
     occurred_at: new Date().toISOString(),
   });
+  if (MOCKPG_URL) register(eventId, JSON.parse(body));
 
   for (let attempt = 0; attempt < 4; attempt++) {
     const ts = String(Math.floor(Date.now() / 1000));
@@ -95,7 +102,7 @@ export default function () {
         'X-HB-Key-Id': KEY_ID,
         'X-HB-Signature': crypto.hmac('sha256', SECRET, `${ts}.${body}`, 'hex'),
       },
-      tags: { stage, attempt: String(attempt) },
+      tags: { stage, attempt: String(attempt), kind: 'webhook' },
       timeout: '10s',
     });
     const ok = res.status >= 200 && res.status < 300;
@@ -107,6 +114,13 @@ export default function () {
     }
   }
   gaveUp.add(1, { stage });
+}
+
+function register(eventId, p) {
+  const res = http.post(`${MOCKPG_URL}/api/payments`, JSON.stringify({
+    event_id: eventId, merchant_id: p.merchant_id, amount: p.amount, event_type: p.event_type, run_id: RUN_ID,
+  }), { headers: { 'Content-Type': 'application/json' }, tags: { kind: 'register' }, timeout: '5s' });
+  if (res.status !== 200) registerFailed.add(1);
 }
 
 // 결과 요약: 전체 + 단계별 RPS, p95, 재시도 전 실패율 → OUT_DIR/<RUN_ID>-summary.json, .txt
@@ -128,12 +142,13 @@ export function handleSummary(data) {
     target: TARGET,
     finished_at: new Date().toISOString(),
     total: {
-      requests: val('http_reqs', 'count'),
-      rps: round(val('http_reqs', 'rate')),
-      p95_ms: round(val('http_req_duration', 'p(95)')),
+      requests: val('http_reqs{kind:webhook}', 'count'),
+      rps: round(val('http_reqs{kind:webhook}', 'rate')),
+      p95_ms: round(val('http_req_duration{kind:webhook}', 'p(95)')),
       first_try_fail_rate: val('hb_first_try_failed', 'rate'),
       retries: val('hb_retries', 'count') || 0,
       gave_up: val('hb_gave_up', 'count') || 0,
+      register_failed: MOCKPG_URL ? val('hb_register_failed', 'count') || 0 : null,
     },
     stages: rows,
   };
@@ -142,7 +157,8 @@ export function handleSummary(data) {
     'target_rps  achieved_rps  p95_ms  first_try_fail_rate',
     ...rows.map((r) => `${pad(r.target_rps, 10)}  ${pad(r.achieved_rps, 12)}  ${pad(r.p95_ms, 6)}  ${r.first_try_fail_rate}`),
     `total: requests=${summary.total.requests} rps=${summary.total.rps} p95_ms=${summary.total.p95_ms} ` +
-      `first_try_fail_rate=${summary.total.first_try_fail_rate} retries=${summary.total.retries} gave_up=${summary.total.gave_up}`,
+      `first_try_fail_rate=${summary.total.first_try_fail_rate} retries=${summary.total.retries} gave_up=${summary.total.gave_up} ` +
+      `register_failed=${summary.total.register_failed}`,
   ];
   const text = lines.join('\n') + '\n';
   return {

@@ -12,6 +12,7 @@
        .deploy/hb-db-2.env    ← hb-db-1.env와 같은 내용
        .deploy/hb-app-1.env   ← config/app/.env.example (NODE_NAME=app-1)
        .deploy/hb-app-2.env   ← config/app/.env.example (NODE_NAME=app-2)
+       .deploy/hb-app-N.env   ← app_count만큼 (NODE_NAME=app-N)
        .deploy/hb-bastion.env ← config/bastion/.env.example
   4. openssl (Git for Windows에 포함)
      TLS 인증서가 없으면 이 스크립트가 .deploy/tls/에 자체 서명 인증서를 만듭니다 (SAN = 진입점 공인 IP).
@@ -27,7 +28,7 @@
   (데이터 폴더가 비어 있을 때만 pg_basebackup, 이미 있으면 그대로 시작). 페일오버 뒤에는 docs/db-failover.md 참고.
 #>
 param(
-    [int]$AppCount = 2,
+    [int]$AppCount,                   # 비우면 terraform output private_ips의 app 수
     [string[]]$Hosts,
     [string]$EntryIp,                 # 비우면 terraform output entry_public_ip
     [string]$DataDevice = "/dev/vdb", # db-1·db-2·bastion 데이터 디스크. 다르면 VM에서 lsblk로 확인 후 지정
@@ -41,6 +42,8 @@ $RepoRoot  = Split-Path -Parent $PSScriptRoot
 $DeployDir = Join-Path $RepoRoot ".deploy"
 $TlsDir    = Join-Path $DeployDir "tls"
 $Remote    = "/srv/hookbook"
+. (Join-Path $PSScriptRoot "hb-common.ps1")
+$AppCount  = Get-HbAppCount $AppCount $RepoRoot
 
 function Invoke-Native {
     param([string]$Exe, [string[]]$ArgList)
@@ -138,6 +141,7 @@ function Get-Files([string]$Role) {
                 "config/monitoring/grafana/provisioning/dashboards/hookbook.yml"    = "monitoring/grafana/provisioning/dashboards/hookbook.yml"
                 "config/monitoring/grafana/dashboards/hookbook.json"                = "monitoring/grafana/dashboards/hookbook.json"
                 "config/monitoring/rules/slo.yml"                                   = "monitoring/rules/slo.yml"
+                "config/monitoring/targets/apps.yml"                                = "monitoring/targets/apps.yml"
                 "config/monitoring/postgres-exporter/queries.yaml"                  = "monitoring/postgres-exporter/queries.yaml"
                 "tests/k6/webhook-load.js"                                          = "k6/webhook-load.js"
                 "tests/k6/run.sh"                                                   = "k6/run.sh"
@@ -183,6 +187,18 @@ foreach ($h in $Selected) {
         $to = Join-Path $stage $files[$src]
         New-Item -ItemType Directory -Force (Split-Path -Parent $to) | Out-Null
         [IO.File]::WriteAllText($to, (Get-Content -Raw $from).Replace("`r`n", "`n"))
+    }
+    # app 수에 맞춘 파일: HAProxy 백엔드 server 줄, Prometheus app 수집 대상
+    if ($role -eq "app") {
+        $cfgPath = Join-Path $stage "haproxy.cfg"
+        $servers = (1..$AppCount | ForEach-Object { "    server app-$_ $(Get-HbAppIp $_):8000 check" }) -join "`n"
+        $cfg = [regex]::Replace((Get-Content -Raw $cfgPath), '(?s)(# >>> app servers[^\n]*\n).*?(\s*# <<< app servers)', { param($m) $m.Groups[1].Value + $servers + $m.Groups[2].Value })
+        if ($cfg -notmatch "server app-$AppCount ") { throw "haproxy.cfg의 '# >>> app servers' 표시를 찾지 못했습니다." }
+        [IO.File]::WriteAllText($cfgPath, $cfg)
+    }
+    if ($role -eq "bastion") {
+        $apps = (1..$AppCount | ForEach-Object { "- targets: [`"$(Get-HbAppIp $_)`"]`n  labels: { node: app-$_ }" }) -join "`n"
+        [IO.File]::WriteAllText((Join-Path $stage "monitoring/targets/apps.yml"), "# scripts/deploy.ps1이 만듦 (app ${AppCount}대)`n$apps`n")
     }
 
     Write-Host "== [$h] 파일 올리기 ($role)" -ForegroundColor Cyan

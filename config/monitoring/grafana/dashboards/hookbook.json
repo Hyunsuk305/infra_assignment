@@ -428,8 +428,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(rate(hb_webhook_requests_total{result=\"error\"}[30s])) or vector(0)) / sum(rate(hb_webhook_requests_total[30s]))",
-          "legendFormat": "5xx (서버: DB 불가 등)"
+          "expr": "(sum(rate(hb_webhook_requests_total{result=\"error\"}[30s])) or vector(0)) / sum(rate(hb_webhook_requests_total{result=~\"accepted|duplicate|error\"}[30s]))",
+          "legendFormat": "5xx (서버: DB 불가 등, 4xx 뺀 요청 대비 = SLI)"
         },
         {
           "refId": "B",
@@ -438,7 +438,7 @@
             "uid": "prometheus"
           },
           "expr": "(sum(rate(hb_webhook_requests_total{result=~\"invalid|bad_signature|stale\"}[30s])) or vector(0)) / sum(rate(hb_webhook_requests_total[30s]))",
-          "legendFormat": "4xx (서명·형식)"
+          "legendFormat": "4xx (서명·형식, 전체 요청 대비, SLI 제외)"
         }
       ]
     },

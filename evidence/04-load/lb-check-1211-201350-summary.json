@@ -1,0 +1,22 @@
+{
+  "run_id": "lb-check-1211-201350",
+  "target": "https://10.0.1.72/webhooks/payments",
+  "finished_at": "2026-12-11T11:14:20.791Z",
+  "total": {
+    "requests": 899,
+    "rps": 30,
+    "p95_ms": 31.1,
+    "first_try_fail_rate": 0,
+    "retries": 0,
+    "gave_up": 0
+  },
+  "stages": [
+    {
+      "target_rps": 30,
+      "seconds": 30,
+      "achieved_rps": 30,
+      "p95_ms": 31.1,
+      "first_try_fail_rate": 0
+    }
+  ]
+}

@@ -16,6 +16,9 @@ services:
       WEBHOOK_URLS: https://${ENTRY_PUBLIC_IP:?ENTRY_PUBLIC_IP 필요 (terraform output entry_public_ip)}/webhooks/payments
       WEBHOOK_KEY_ID: ${MOCKPG_KEY_ID:-k1}
       WEBHOOK_SECRET: ${MOCKPG_SECRET:?MOCKPG_SECRET 필요 (app WEBHOOK_SECRETS의 같은 키 값)}
+      # S4 위조 시연(/api/forge mode=leaked_key)용 유출 키. DUMMY-LEAK- 로 시작하는 가짜 값만 (비우면 시연 꺼짐)
+      FORGE_LEAKED_KEY_ID: ${FORGE_LEAKED_KEY_ID:-}
+      FORGE_LEAKED_SECRET: ${FORGE_LEAKED_SECRET:-}
       # 자체 서명 인증서를 신뢰하도록 지정 (httpx가 SSL_CERT_FILE을 읽음)
       SSL_CERT_FILE: /certs/hb.crt
     volumes:
@@ -39,6 +42,7 @@ services:
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/rules:/etc/prometheus/rules:ro  # SLO 기록·알림 규칙
+      - ./monitoring/targets:/etc/prometheus/targets:ro  # app VM 목록 (deploy.ps1이 app_count에 맞춰 생성)
       - prometheus:/prometheus
     # Grafana는 같은 네트워크에서 http://prometheus:9090으로 접속. 사람은 SSH 터널로만
     ports: ["127.0.0.1:9090:9090"]

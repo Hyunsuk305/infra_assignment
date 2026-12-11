@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .config import Settings
 from .db import make_engine
-from .metrics import EVENTS_PROCESSED, PROCESSING_LAG, QUEUE_DEPTH
+from .metrics import EVENTS_PROCESSED, PROCESSING_LAG, QUEUE_DEPTH, init_label_series
 from .processing import Verifier, VerifyUnavailable, make_pg_verifier, process_pending
 
 log = logging.getLogger("hookbook.worker")
@@ -72,6 +72,7 @@ def main() -> None:
     verifier = None
     if settings.verify_with_pg:
         verifier = make_pg_verifier(httpx.Client(timeout=3), settings.mock_pg_base_url)
+    init_label_series(settings.node_name)
     start_http_server(int(os.environ.get("WORKER_METRICS_PORT", "8001")))
     log.info("worker start node=%s verify_with_pg=%s", settings.node_name, settings.verify_with_pg)
     run(engine, settings.node_name, verifier, threading.Event())

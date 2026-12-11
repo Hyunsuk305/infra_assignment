@@ -62,6 +62,15 @@ class PayRequest(BaseModel):
     run_id: str = Field("manual", pattern=r"^[A-Za-z0-9._-]{1,64}$")
 
 
+class RegisterRequest(BaseModel):
+    """k6 부하 테스트가 웹훅을 보내기 직전에 결제를 등록 (VERIFY_WITH_PG=true에서 재확인 통과용)"""
+    event_id: str = Field(pattern=r"^[A-Za-z0-9._-]{1,100}$")
+    merchant_id: str = Field(pattern=MERCHANT_PATTERN)
+    amount: int = Field(gt=0, le=2_147_483_647)
+    event_type: Literal["payment.approved", "payment.canceled"] = "payment.approved"
+    run_id: str = Field("k6", pattern=r"^[A-Za-z0-9._-]{1,64}$")
+
+
 class BurstRequest(BaseModel):
     count: int = Field(500, ge=1, le=100_000)
     rate: float = Field(50, gt=0, le=1000)  # 초당 건수
@@ -151,6 +160,13 @@ def create_app() -> FastAPI:
     @app.get("/api/sent")
     def sent(run_id: str) -> dict:
         return store.run_summary(run_id)
+
+    @app.post("/api/payments")
+    async def register(req: RegisterRequest) -> dict:
+        # async: SQLite 연결을 이벤트 루프 스레드에서만 씀 (store.py).
+        # 발송은 하지 않음 (웹훅은 k6가 직접 보냄). /api/payments/{event_id} 재확인에서 200
+        store.register(req.event_id, req.run_id, req.merchant_id, req.amount, req.event_type)
+        return {"event_id": req.event_id, "registered": True}
 
     @app.get("/api/payments/{event_id}")
     def payment(event_id: str) -> dict:

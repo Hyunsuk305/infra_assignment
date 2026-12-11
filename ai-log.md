@@ -362,3 +362,88 @@
 - 실행한 검증: provider Create가 설정의 network_id를 그대로 넘기는 것 확인(소스). 별도 임시 폴더에서 `terraform_data` + ignore_changes로 "만들 때는 설정값, 이후 변경은 무시" 확인. fmt(.tf)·validate·tflint 0·trivy 0. 실제 plan No changes는 사람이 확인
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-11] Phase 8·9 - S4 준비, tflint preset all, 최종 재생성 준비(app 3대)
+- 맡긴 일: S4(유출 → 위조 → 탐지 → 대응 → Terraform 출발지 제한) 측정 스크립트와 타임라인, LB cidrlist로 출발지 제한 가능 여부 판단, tflint `preset = "all"` 조치와 기록, 최종 재생성 절차(app_count=3, lb, 패치한 provider, 캡처 지점), app 3대 대응
+- AI가 만든 것:
+  - S4: scripts/s4.ps1(leak·before·attack·detect·fix·verify·rotate·note), scenarios/S4/fix-settlement.sql, docs/s4.md, terraform `entry_lb_restrict_source`(→ LB `cidrlist = webhook_source_cidrs`), bastion compose·.env.example에 FORGE_LEAKED_KEY_ID/SECRET 전달
+  - tflint: terraform/.tflint.hcl(preset all), providers.tf → main.tf 이름 변경, docs/static-analysis.md
+  - app 3대: scripts/hb-common.ps1(app 수를 terraform output에서 읽음), deploy.ps1(HAProxy server 줄·Prometheus 대상 생성), load-images.ps1, config/app/haproxy.cfg(`# >>> app servers` 표시), prometheus.yml(app 수집을 file_sd `targets/apps.yml` + 포트 relabel로), bastion compose(targets 마운트)
+  - docs/rebuild.md, docs/vm-mtu.md 링크, docs/SCOPE.md 2.2, config/app/.env.example(옛 설명 정리)
+- 실행한 검증:
+  - 정산 보정 SQL: 임시 PostgreSQL에 정상 2·위조 4(그중 1건은 이미 rejected) → 보정 후 위조 3건 rejected, 위조만 있던 가맹점 정산 행 삭제, 불일치 0
+  - s4.ps1 HMAC 서명이 app `signature.sign`과 같음(한글 포함 본문), .env 값 교체 로직, 문법 검사
+  - gitleaks가 연습 저장소의 `WEBHOOK_SECRET=DUMMY-LEAK-...`를 generic-api-key로 탐지
+  - app 3대 생성 결과: HAProxy `haproxy -c` 통과, Prometheus가 app-1~3 × 4개 job 대상을 file_sd로 찾음
+  - tflint preset all: 조치 전 root 1건(main.tf 없음) → 0, smoke 0. fmt·validate(registry·패치 provider 둘 다)·trivy 0·ruff·pytest 26 passed·promtool check config·gitleaks(커밋 대상 없음, 7건 모두 .deploy/)
+  - VM·실제 CloudStack에서는 미확인 (cidrlist가 VPC LB에서 실제로 막는지 포함)
+- 메모: PowerShell에서 `"$n대"`처럼 변수 뒤에 한글이 붙으면 변수 이름으로 읽혀 값이 빠짐 → `${n}대`로 고침 (2곳, 실행해서 발견)
+- 메모: `tflint --recursive`가 PC 메모리 부족("paging file is too small")으로 실패 → 캡처 명령을 모듈별 실행으로 바꿈
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-11] Phase 8 - S4 rotate 집계 보완
+- 맡긴 일: rotate의 burst run_id를 state.json·timeline에 남기기, Mock PG 재배포 뒤에도 첫 run 기록이 남는지 확인, `-Phase rotate-check`(저장된 run_id 재집계 → timeline·results.md) 추가
+- AI가 만든 것: scripts/s4.ps1 (Save-RotateRuns, Get-RotateSummary, rotate-check), docs/s4.md 7단계
+- 실행한 검증:
+  - mock-pg 코드 확인: 발송 기록은 이름 있는 볼륨 `mockpg:/data`의 SQLite, deploy.ps1은 `compose up -d`만 하므로 재배포 뒤에도 기록 유지. 재시작 때 pending·retrying은 이어서 보냄. 단 burst의 남은 생성은 멈춤
+  - `/api/sent`는 모르는 run_id에 404가 아니라 0건 → 0건이면 "기록 없음"으로 표시
+  - 가짜 응답으로 Get-RotateSummary 시험 (합계·"기록 없음" 표시), scripts/*.ps1 구문 검사 0, ruff 통과, pytest 26 passed
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-11] Phase 8 - s4.ps1 leak 단계 오류 수정
+- 맡긴 일: `-Phase leak` 실행 때 Get-Leak에서 "유출 키는 DUMMY-LEAK- 로 시작해야 합니다"로 실패한 것 고치기, 같은 패턴이 scripts/*.ps1에 더 있는지 찾기
+- 오류: `.deploy/s4-leak.env`가 한 줄이라 `Get-Content`가 배열이 아닌 문자열 하나를 돌려주고, 문자열에 쓴 `-match`가 줄 대신 `True`를 돌려줘 키 값이 "True"가 됨 (사람이 실행해서 발견, 원인도 사람이 짚음)
+- AI가 만든 것: scripts/s4.ps1 Get-Leak을 `@(Get-Content $LeakFile) -match ...`로 수정
+- 실행한 검증:
+  - scripts/*.ps1의 `-match`/`-notmatch`/`-replace` 전부 확인: 나머지는 원래 문자열 하나를 검사(참·거짓)하거나 바꾸는 곳이라 문제없음. `.Count`·`[0]`도 `@()`로 감싸져 있음
+  - Get-Leak 시험: 한 줄 파일 → 키 값, 여러 줄 파일 → 키 값, DUMMY-LEAK- 아닌 값 → 거부 (옛 코드는 한 줄 파일에서 "True")
+  - scripts/*.ps1 구문 검사 7개 모두 오류 0
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-11] Phase 8 - S4 알림 미발생·k6 거부·낮은 RPS 실패 수정
+- 맡긴 일: S4 before·rotated에서 알림이 안 뜬 원인 수정(라벨별 카운터 0 초기화), VERIFY_WITH_PG=true에서 k6 결제가 전부 거부돼 ForgedEventRejected가 뜬 것 수정(검증 우회 없이 k6 결제를 Mock PG에 먼저 등록), run.sh 5 RPS "maxVUs can't be less than preAllocatedVUs" 수정, 문서 값 맞추기
+- 원인 (사람이 S4 결과와 slo.yml로 짚음):
+  - 공격 직전 app 재배포 → bad_signature 시계열이 공격 중에 처음 생겨 increase()가 첫 값을 놓침
+  - k6 결제는 Mock PG에 없어 워커 재확인에서 not_found로 거부
+  - k6 options: preAllocatedVUs = max(50, RPS), maxVUs = RPS×4 → RPS < 13이면 maxVUs < preAllocatedVUs (기존 measure.md·s4.md·rebuild.md의 "5:20"은 처음부터 실행 불가였음)
+- AI가 만든 것:
+  - app/hookbook/metrics.py `init_label_series` (웹훅 result 6개 × node, 재확인 실패 reason 4개를 0으로), main.py·worker.py 시작 때 호출, app/tests/test_webhook.py 테스트 1개
+  - mock-pg: `POST /api/payments` 등록 API(발송 안 함, status='registered'라 재시작 때 다시 보내지 않음, 같은 event_id 무시), `/api/sent` 요약에 registered
+  - tests/k6/webhook-load.js: 웹훅 전에 결제 등록(kind:register 태그, 웹훅 지표는 kind:webhook만), register_failed 집계, maxVUs = max(50, RPS)×4
+  - tests/k6/run.sh: k6를 compose 네트워크 hookbook_hb에 붙이고 MOCKPG_URL=http://mock-pg:8443
+  - docs/s4.md 9단계, docs/rebuild.md 17·18단계, docs/measure.md
+- 실행한 검증:
+  - Mock PG 등록 API를 TestClient로: 등록 200, 같은 id 재등록 200, 잘못된 id 422, 조회 200·없는 id 404, unfinished 0건
+  - k6 1.8.3를 STAGES=5:4로 로컬 Mock PG에 실행: maxVUs 오류 없음, 반복 19회 = 등록 19건, register_failed 0, requests는 웹훅만 셈 (대상은 일부러 /healthz라 웹훅 실패율 1)
+  - ruff 통과, pytest 27 passed, scripts/*.ps1 구문 검사 7개 오류 0, run.sh `bash -n` 통과
+  - VM에서는 미확인 (알림이 실제로 뜨는지, hookbook_hb 네트워크 이름)
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-11] Phase 8 - SLI에서 4xx 제외 (S4 공격이 오류 예산을 태운 문제)
+- 맡긴 일: ErrorBudgetFastBurn이 S4 뒤 25분째 firing(50.7배). 원인(사람이 짚음): 수신 성공률·오류 예산이 bad_signature·stale·invalid(4xx, 보낸 쪽 잘못)를 실패로 셈. SLI를 "4xx는 분모·분자에서 빼고 5xx만 실패"로 바꾸고 PLAN.md 2.2·주석에 보안은 BadSignatureSpike가 맡는다고 적기, Grafana 확인
+- AI가 만든 것:
+  - config/monitoring/rules/slo.yml: `hb:webhook_success_ratio:rate5m` = 2xx ÷ (2xx + 5xx), `hb:error_budget_burn_rate:1h` = 5xx ÷ (2xx + 5xx) ÷ 0.001, `hb:webhook_5xx_ratio:rate1m`(WebhookErrorRateHigh)도 같은 분모. `hb:webhook_4xx_ratio:rate1m`은 참고용으로 전체 대비 그대로
+  - docs/PLAN.md 2.2 SLI 정의(2026-12-11 변경 표시), docs/measure.md 5장 표
+  - Grafana: 성공률(1번)·오류 예산(4번) 패널은 기록 규칙을 그대로 써서 자동 반영. 에러율 패널의 5xx 줄은 직접 계산하던 식이라 같은 분모로 고치고 범례에 기준 표시
+- 실행한 검증:
+  - promtool check rules: 21 rules SUCCESS, check config SUCCESS
+  - promtool test rules (임시 테스트): 정상 10건/초 + 서명 오류 50건/초 → 성공률 1, 소진 0, ErrorBudgetFastBurn 없음, BadSignatureSpike 발생 / 정상 98 + 5xx 2 → 성공률 0.98, 소진 20배로 ErrorBudgetFastBurn 발생
+  - VM의 Prometheus·Grafana에서는 미확인
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-11] Phase 8 - S4 결과 정리, 재생성 출발지 제한 확정
+- 맡긴 일: results.md 표 정리(값 그대로), 키 교체 중 재시도 12건 원인 조회 준비, docs/s4.md 5장 결과 채우기와 발견 3개·재측정 기록, rebuild.md에 `entry_lb_restrict_source = true` 확정, 검사와 커밋 메시지 초안
+- AI가 만든 것:
+  - scenarios/S4/1211/results.md: 공격 결과 5줄을 위 표로 모으고 키 교체 표는 아래로 (값 변경 없음), redeploy 설명 1줄, 재시도 원인 표 자리(TBD)
+  - scenarios/S4/retry-detail.py: Mock PG에서 재시도된 이벤트의 시도 수·마지막 응답·생성/전달 시각·키 교체 단계를 표로 출력
+  - docs/s4.md 5장(결과·소요 시간, timeline 값), 6장(발견 3개와 재측정), 7장(재시도 원인 조회 명령)
+  - docs/rebuild.md, terraform/terraform.tfvars.example: 최종 구성 `entry_lb_restrict_source = true`
+- 메모: Mock PG는 시도마다 기록하지 않고 마지막 시도만 덮어써 남김 → 중간 시도 응답 코드는 Mock PG로 알 수 없어 app HAProxy 로그(option httplog)로 보게 함. 중간 시도 시각은 재시도 간격으로 계산한 추정값
+- 실행한 검증: fmt·validate·tflint(preset all, 모듈 2개)·trivy 0·ruff(scenarios 포함)·pytest 27 passed·promtool check rules 21개·scripts/*.ps1 구문 검사·retry-detail.py 가짜 DB 시험·gitleaks(발견 9건 모두 gitignore 대상 .deploy/ 등, 커밋 대상 0건, DUMMY-LEAK 값 커밋 대상에 없음, 연습 보고서는 REDACTED)
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

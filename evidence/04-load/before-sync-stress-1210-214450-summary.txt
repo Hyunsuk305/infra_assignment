@@ -1,0 +1,7 @@
+run_id=before-sync-stress-1210-214450 target=https://10.0.1.72/webhooks/payments
+target_rps  achieved_rps  p95_ms  first_try_fail_rate
+        10             1    42.3  0
+        50             0       0  0
+       100             0       0  0
+       150             0       0  0
+total: requests=173 rps=10 p95_ms=42.3 first_try_fail_rate=0 retries=0 gave_up=0

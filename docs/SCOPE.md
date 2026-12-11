@@ -51,7 +51,7 @@
   | 층 | 내용 | 상태 |
   |---|---|---|
   | Network ACL (app 티어 443) | `admin_cidrs`, `webhook_source_cidrs`만 허용. 가상 라우터가 LB로 넘기기 전에 원래 출발지로 검사하는 것으로 추정 | 추정, 미확인 |
-  | LB 규칙 `cidrlist` | provider 0.7.0에 있음 (`Optional`, `ForceNew` = 바꾸면 LB를 지우고 다시 만듦). 지금은 비어 있음 | 미적용: LB가 Terraform state에 없음(provider Read panic, 아래), 가상 라우터에서 실제로 막는지도 미확인 |
+  | LB 규칙 `cidrlist` | provider 0.7.0에 있음 (`Optional`, `ForceNew` = 바꾸면 LB를 지우고 다시 만듦). 지금은 비어 있음 | 12/11: `entry_lb_restrict_source = true`로 `cidrlist = webhook_source_cidrs` (S4 대응 ③, docs/s4.md 2장). 가상 라우터가 실제로 막는지는 S4에서 실측 |
   | 앱 | HMAC 서명 + 타임스탬프 ±300초 + event_id 중복 차단, 관리자 API 키 | 동작 |
 - 관리자 화면 (12/10 결정): `admin_src.lst`에 LB 주소를 넣지 않고 bastion `10.10.1.10/32`를 추가. lb 모드에서는 `ssh -N -L 9443:10.10.2.11:443 hb-bastion`으로 LB를 거치지 않고 app에 직접 접속 → 관리자 경로의 출발지 제한(SSH 키 + IP)이 유지됨. 대가: app-1이 죽으면 터널 주소를 app-2(10.10.2.12)로 바꿔야 함
 - 원래 출발지를 HAProxy까지 넘기는 방법(PROXY protocol, X-Forwarded-For)은 가상 라우터 LB 설정에 없어 쓸 수 없습니다 (provider 인자는 `algorithm`, 포트, `protocol`, `cidrlist`, `member_ids`, `certificate_id`뿐).

@@ -61,7 +61,7 @@ Claude Code 설정: **자동 승인(auto-accept)을 끄고** 파일 변경과 �
 ### 2.2 수치 목표 (SLI·SLO)
 | SLI | SLO 목표 | 측정 방법 |
 |---|---|---|
-| 웹훅 수신 성공률 (2xx 비율, 재시도 전 기준) | 99.9% 이상 (30일 기준) 【가정】 | Prometheus `hb_webhook_requests_total` |
+| 웹훅 수신 성공률 (2xx ÷ (2xx + 5xx), 재시도 전 기준. 4xx(서명 오류·시간 초과·형식 오류)는 보낸 쪽 잘못이라 분모·분자에서 뺌, 보안은 `BadSignatureSpike` 알림이 따로 맡음 — 2026-12-11 변경) | 99.9% 이상 (30일 기준) 【가정】 | Prometheus `hb_webhook_requests_total` |
 | 웹훅 수신 지연 p95 | 300ms 이하 @ 100 RPS 【가정】 | k6 + Prometheus 히스토그램 |
 | 유실 건수 (Mock PG가 보낸 고유 event_id − DB에 저장된 고유 event_id) | **0건** | 대사(대조) API / SQL |
 | 중복 처리 건수 (같은 event_id가 정산에 두 번 반영) | **0건** | SQL |

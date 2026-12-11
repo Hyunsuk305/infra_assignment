@@ -13,16 +13,18 @@
 .예시
   .\scripts\load-images.ps1                       # 모든 VM
   .\scripts\load-images.ps1 -Hosts hb-app-1       # 일부 VM만
-  .\scripts\load-images.ps1 -AppCount 3           # app_count를 바꿨을 때
+  .\scripts\load-images.ps1 -AppCount 3           # 직접 지정 (비우면 terraform output의 app 수)
 #>
 param(
-    [int]$AppCount = 2,
+    [int]$AppCount,                   # 비우면 terraform output private_ips의 app 수
     [string[]]$Hosts,
     [string]$WorkDir = (Join-Path $env:TEMP "hb-images")
 )
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "hb-common.ps1")
+$AppCount = Get-HbAppCount $AppCount $RepoRoot
 
 # --- 이미지 목록 ---------------------------------------------------------------
 # 우리가 빌드하는 이미지 (VM에서는 pip을 못 쓰므로 PC에서 빌드)

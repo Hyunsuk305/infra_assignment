@@ -16,7 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .admin import build_admin_router
 from .config import Settings
 from .db import make_engine
-from .metrics import WEBHOOK_LATENCY, WEBHOOK_REQUESTS
+from .metrics import WEBHOOK_LATENCY, WEBHOOK_REQUESTS, init_label_series
 from .processing import make_pg_verifier
 from .webhook import handle_webhook
 
@@ -35,6 +35,7 @@ def create_app(
     verifier = make_pg_verifier(client, settings.mock_pg_base_url) if settings.verify_with_pg \
         else None
     node = settings.node_name
+    init_label_series(node)
 
     app = FastAPI(title="HookBook", docs_url=None, redoc_url=None, openapi_url=None)
 

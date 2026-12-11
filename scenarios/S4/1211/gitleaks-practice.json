@@ -1,0 +1,22 @@
+[
+ {
+  "RuleID": "generic-api-key",
+  "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+  "StartLine": 2,
+  "EndLine": 2,
+  "StartColumn": 2,
+  "EndColumn": 59,
+  "Match": "WEBHOOK_SECRET=REDACTED",
+  "Secret": "REDACTED",
+  "File": "mockpg.env",
+  "SymlinkFile": "",
+  "Commit": "8f528decf72f2c2cdc24a7171815097677853bd9",
+  "Entropy": 4.821614,
+  "Author": "s4-practice",
+  "Email": "s4-practice@example.invalid",
+  "Date": "2026-12-11T10:59:27Z",
+  "Message": "개발용 Mock PG 설정 추가",
+  "Tags": [],
+  "Fingerprint": "8f528decf72f2c2cdc24a7171815097677853bd9:mockpg.env:generic-api-key:2"
+ }
+]

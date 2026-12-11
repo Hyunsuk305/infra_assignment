@@ -109,6 +109,16 @@ variable "entry_mode" {
   }
 }
 
+variable "entry_lb_restrict_source" {
+  description = <<-EOT
+    entry_mode = "lb"일 때 LB 규칙 cidrlist로 443 출발지를 webhook_source_cidrs(bastion 티어)만 허용 (S4 개선, 12/11).
+    LB가 출발지를 가상 라우터 주소로 바꿔 HAProxy 허용 목록이 의미가 없으므로 LB 앞단에서 제한.
+    바꾸면 LB 규칙을 지우고 다시 만듦(cidrlist ForceNew) → 수 초 중단. 관리자 화면은 bastion 터널로 접속 (docs/SCOPE.md 2.2)
+  EOT
+  type        = bool
+  default     = false
+}
+
 # --- 네트워크 대역 ---
 variable "name_prefix" {
   description = "자원 이름 앞에 붙일 말"

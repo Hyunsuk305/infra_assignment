@@ -1,0 +1,43 @@
+{
+  "run_id": "before-sync-stress-1210-214640",
+  "target": "https://10.0.1.72/webhooks/payments",
+  "finished_at": "2026-12-10T12:54:41.218Z",
+  "total": {
+    "requests": 143632,
+    "rps": 299.2,
+    "p95_ms": 394.6,
+    "first_try_fail_rate": 0,
+    "retries": 0,
+    "gave_up": 0
+  },
+  "stages": [
+    {
+      "target_rps": 150,
+      "seconds": 120,
+      "achieved_rps": 150,
+      "p95_ms": 1810.7,
+      "first_try_fail_rate": 0
+    },
+    {
+      "target_rps": 250,
+      "seconds": 120,
+      "achieved_rps": 249.6,
+      "p95_ms": 72.4,
+      "first_try_fail_rate": 0
+    },
+    {
+      "target_rps": 350,
+      "seconds": 120,
+      "achieved_rps": 349.6,
+      "p95_ms": 97.7,
+      "first_try_fail_rate": 0
+    },
+    {
+      "target_rps": 450,
+      "seconds": 120,
+      "achieved_rps": 447.8,
+      "p95_ms": 771.1,
+      "first_try_fail_rate": 0
+    }
+  ]
+}

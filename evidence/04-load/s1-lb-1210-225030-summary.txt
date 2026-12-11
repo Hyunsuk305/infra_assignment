@@ -1,0 +1,4 @@
+run_id=s1-lb-1210-225030 target=https://10.0.1.72/webhooks/payments
+target_rps  achieved_rps  p95_ms  first_try_fail_rate
+        30          29.6  1856.2  0.022565742714996447
+total: requests=5880 rps=30.9 p95_ms=1856.2 first_try_fail_rate=0.022565742714996447 retries=252 gave_up=50

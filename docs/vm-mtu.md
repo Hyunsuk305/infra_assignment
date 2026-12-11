@@ -31,6 +31,8 @@
 | 4 | `sudo cat /var/lib/cloud/instance/user-data.txt \| head -c 2 \| od -An -tx1` | ` 1f 8b` (gzip으로 받았음) |
 
 ## 12/11 전체 재생성 때 순서
+> 최종 절차(app 3대, lb, 패치한 provider, 캡처 지점)는 docs/rebuild.md. 아래는 cloud-init·MTU 부분만.
+
 | 순서 | 어디서 | 할 일 |
 |---|---|---|
 | 1 | PC | `terraform plan`에서 VM 5대의 user_data가 바뀌지 않았는지(gzip 버전이 이미 반영됐는지), precondition 오류가 없는지 확인 |

@@ -1,0 +1,43 @@
+{
+  "run_id": "before-sync-1210-212821",
+  "target": "https://10.0.1.72/webhooks/payments",
+  "finished_at": "2026-12-10T12:40:22.864Z",
+  "total": {
+    "requests": 55729,
+    "rps": 77.4,
+    "p95_ms": 37.7,
+    "first_try_fail_rate": 0,
+    "retries": 0,
+    "gave_up": 0
+  },
+  "stages": [
+    {
+      "target_rps": 10,
+      "seconds": 180,
+      "achieved_rps": 10,
+      "p95_ms": 46.3,
+      "first_try_fail_rate": 0
+    },
+    {
+      "target_rps": 50,
+      "seconds": 180,
+      "achieved_rps": 49.9,
+      "p95_ms": 38,
+      "first_try_fail_rate": 0
+    },
+    {
+      "target_rps": 100,
+      "seconds": 180,
+      "achieved_rps": 99.9,
+      "p95_ms": 37.6,
+      "first_try_fail_rate": 0
+    },
+    {
+      "target_rps": 150,
+      "seconds": 180,
+      "achieved_rps": 149.9,
+      "p95_ms": 33.6,
+      "first_try_fail_rate": 0
+    }
+  ]
+}

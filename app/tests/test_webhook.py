@@ -104,3 +104,10 @@ def test_metrics_endpoint(db):
     post(client, *signed(event_body()))
     body = client.get("/metrics").text
     assert 'hb_webhook_requests_total{node="test-node",result="accepted"}' in body
+
+
+def test_metrics_series_exist_before_first_failure(db):
+    # 알림용 시계열은 앱 시작 때 0으로 있어야 increase()가 첫 증가를 셈
+    body = client_for(db).get("/metrics").text
+    assert 'hb_webhook_requests_total{node="test-node",result="bad_signature"}' in body
+    assert 'hb_pg_verify_failures_total{reason="not_found"}' in body

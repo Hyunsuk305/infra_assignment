@@ -1,0 +1,7 @@
+run_id=after-async-stress-1210-220253 target=https://10.0.1.72/webhooks/payments
+target_rps  achieved_rps  p95_ms  first_try_fail_rate
+       150           150    22.5  0
+       250         249.6    20.8  0
+       350         349.6    23.7  0
+       450         449.6   110.1  0
+total: requests=143847 rps=299.7 p95_ms=25.7 first_try_fail_rate=0 retries=0 gave_up=0

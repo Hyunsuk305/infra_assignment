@@ -1,0 +1,29 @@
+{
+  "run_id": "repl-sync-1211-190151",
+  "target": "https://10.0.1.72/webhooks/payments",
+  "finished_at": "2026-12-11T10:05:52.255Z",
+  "total": {
+    "requests": 53923,
+    "rps": 224.7,
+    "p95_ms": 24.7,
+    "first_try_fail_rate": 0,
+    "retries": 0,
+    "gave_up": 0
+  },
+  "stages": [
+    {
+      "target_rps": 150,
+      "seconds": 120,
+      "achieved_rps": 150,
+      "p95_ms": 26.3,
+      "first_try_fail_rate": 0
+    },
+    {
+      "target_rps": 300,
+      "seconds": 120,
+      "achieved_rps": 299.4,
+      "p95_ms": 22.2,
+      "first_try_fail_rate": 0
+    }
+  ]
+}

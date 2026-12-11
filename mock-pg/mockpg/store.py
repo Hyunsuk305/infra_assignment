@@ -40,6 +40,19 @@ class Store:
                 (event_id, run_id, merchant_id, amount, event_type, body, now, now),
             )
 
+    def register(self, event_id: str, run_id: str, merchant_id: str, amount: int,
+                 event_type: str) -> None:
+        """외부(k6)가 만든 결제를 등록만 함. Mock PG가 보내지 않으므로 status='registered'
+        (unfinished()에 잡히지 않아 재시작 때 다시 보내지 않음). 같은 event_id면 무시."""
+        now = time.time()
+        with self.db:
+            self.db.execute(
+                "INSERT OR IGNORE INTO payments (event_id, run_id, merchant_id, amount, "
+                "event_type, body, status, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, 'registered', ?, ?)",
+                (event_id, run_id, merchant_id, amount, event_type, b"", now, now),
+            )
+
     def mark(self, event_id: str, status: str, attempts: int,
              code: int | None, error: str | None) -> None:
         with self.db:
@@ -68,7 +81,7 @@ class Store:
             (run_id,),
         ).fetchall()
         summary = {"sent": len(rows), "delivered": 0, "retrying": 0, "failed": 0, "pending": 0,
-                   "total_attempts": 0, "retried_events": 0}
+                   "registered": 0, "total_attempts": 0, "retried_events": 0}
         for r in rows:
             summary[r["status"]] += 1
             summary["total_attempts"] += r["attempts"]

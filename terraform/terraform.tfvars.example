@@ -20,5 +20,6 @@ bootstrap_egress_open = true
 
 # 아래는 기본값이 있어 생략 가능
 # entry_mode = "direct"   # S1 개선 후 "lb"
+# entry_lb_restrict_source = true    # 최종 구성 true (S4 12/11 동작 확인) (lb일 때 443 출발지를 webhook_source_cidrs만, LB 다시 만듦)
 # app_count  = 2          # 확장 시연 때 3으로 plan
 # ssh_user   = "ubuntu"

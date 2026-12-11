@@ -12,16 +12,20 @@ groups:
       - record: hb:webhook_rps_total:rate1m
         expr: sum(rate(hb_webhook_requests_total[1m]))
 
-      # SLI 1: 수신 성공률 = 2xx(accepted, duplicate) / 전체 (재시도 전 기준은 k6 요약의 first_try_fail_rate로 봄)
+      # SLI 1: 수신 성공률 = 2xx(accepted, duplicate) / (2xx + 5xx(error))  (PLAN.md 2.2)
+      #   4xx(bad_signature, stale, invalid)는 보낸 쪽 잘못이라 분모·분자 모두에서 뺌.
+      #   그렇지 않으면 위조·잘못된 요청(S4 공격)이 가용성 오류 예산을 태움. 보안은 BadSignatureSpike·ForgedEventRejected가 따로 맡음
+      #   (재시도 전 기준은 k6 요약의 first_try_fail_rate로 봄)
       - record: hb:webhook_success_ratio:rate5m
         expr: |
           sum(rate(hb_webhook_requests_total{result=~"accepted|duplicate"}[5m]))
-          / sum(rate(hb_webhook_requests_total[5m]))
-      # 5xx 비율 (서버 쪽 실패: DB 불가 등)과 4xx 비율 (서명 오류 등 보낸 쪽 문제)
+          / sum(rate(hb_webhook_requests_total{result=~"accepted|duplicate|error"}[5m]))
+      # 5xx 비율 (서버 쪽 실패: DB 불가 등). SLI와 같은 분모(4xx 제외)
       - record: hb:webhook_5xx_ratio:rate1m
         expr: |
           (sum(rate(hb_webhook_requests_total{result="error"}[1m])) or vector(0))
-          / sum(rate(hb_webhook_requests_total[1m]))
+          / sum(rate(hb_webhook_requests_total{result=~"accepted|duplicate|error"}[1m]))
+      # 4xx 비율 (서명 오류 등 보낸 쪽 문제): 참고용, 전체 요청 대비. SLI·오류 예산에는 안 들어감
       - record: hb:webhook_4xx_ratio:rate1m
         expr: |
           (sum(rate(hb_webhook_requests_total{result=~"invalid|bad_signature|stale"}[1m])) or vector(0))
@@ -42,10 +46,11 @@ groups:
         expr: max(hb_queue_depth)
 
       # 오류 예산: 99.9% 목표 → 허용 실패율 0.1%. 1시간 소진 속도(1 = 30일에 예산을 딱 다 씀)
+      #   실패 = 5xx만, 분모 = 4xx 제외 (SLI 1과 같은 정의)
       - record: hb:error_budget_burn_rate:1h
         expr: |
-          (1 - (sum(rate(hb_webhook_requests_total{result=~"accepted|duplicate"}[1h]))
-                / sum(rate(hb_webhook_requests_total[1h])))) / 0.001
+          ((sum(rate(hb_webhook_requests_total{result="error"}[1h])) or vector(0))
+            / sum(rate(hb_webhook_requests_total{result=~"accepted|duplicate|error"}[1h]))) / 0.001
 
   - name: hookbook-alerts
     rules:

@@ -1,0 +1,7 @@
+run_id=before-sync-1210-212821 target=https://10.0.1.72/webhooks/payments
+target_rps  achieved_rps  p95_ms  first_try_fail_rate
+        10            10    46.3  0
+        50          49.9      38  0
+       100          99.9    37.6  0
+       150         149.9    33.6  0
+total: requests=55729 rps=77.4 p95_ms=37.7 first_try_fail_rate=0 retries=0 gave_up=0

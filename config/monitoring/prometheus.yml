@@ -2,7 +2,8 @@
 #   app-N : node 9100, api 8000, worker 8001, haproxy 8405
 #   db-1, db-2: node 9100
 #   bastion: node 9100 (자기 자신, node-exporter는 host 네트워크)
-# app_count를 늘리면 app-3(10.10.2.13) 줄을 각 job에 추가
+# app VM은 targets/apps.yml(file_sd)에서 읽고 job마다 포트만 붙임 → app 수가 바뀌어도 이 파일은 그대로
+#   (scripts/deploy.ps1이 app_count에 맞춰 apps.yml을 만들어 올림. Prometheus는 파일 변경을 자동으로 다시 읽음)
 global:
   scrape_interval: 5s
   evaluation_interval: 5s
@@ -16,35 +17,42 @@ scrape_configs:
     static_configs:
       - targets: ["10.10.1.10:9100"]
         labels: { node: bastion }
-      - targets: ["10.10.2.11:9100"]
-        labels: { node: app-1 }
-      - targets: ["10.10.2.12:9100"]
-        labels: { node: app-2 }
       - targets: ["10.10.3.11:9100"]
         labels: { node: db-1 }
       - targets: ["10.10.3.12:9100"]
         labels: { node: db-2 }
 
+  - job_name: node-app
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/apps.yml]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __address__
+        replacement: "${1}:9100"
+
   - job_name: api
-    static_configs:
-      - targets: ["10.10.2.11:8000"]
-        labels: { node: app-1 }
-      - targets: ["10.10.2.12:8000"]
-        labels: { node: app-2 }
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/apps.yml]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __address__
+        replacement: "${1}:8000"
 
   - job_name: worker
-    static_configs:
-      - targets: ["10.10.2.11:8001"]
-        labels: { node: app-1 }
-      - targets: ["10.10.2.12:8001"]
-        labels: { node: app-2 }
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/apps.yml]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __address__
+        replacement: "${1}:8001"
 
   - job_name: haproxy
-    static_configs:
-      - targets: ["10.10.2.11:8405"]
-        labels: { node: app-1 }
-      - targets: ["10.10.2.12:8405"]
-        labels: { node: app-2 }
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/apps.yml]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __address__
+        replacement: "${1}:8405"
 
   # DB 지표: bastion의 postgres-exporter 2개 (config/bastion/docker-compose.yml)
   - job_name: postgres

@@ -19,3 +19,15 @@ PROCESSING_LAG = Gauge("hb_processing_lag_seconds", "가장 오래된 미처리 
 PG_VERIFY_FAILURES = Counter(
     "hb_pg_verify_failures_total", "Mock PG 결제 재확인 실패 수", ["reason"]
 )
+
+WEBHOOK_RESULTS = ("accepted", "duplicate", "bad_signature", "stale", "invalid", "error")
+PG_VERIFY_REASONS = ("not_found", "amount_mismatch", "merchant_mismatch", "unreachable")
+
+
+def init_label_series(node: str) -> None:
+    """라벨별 시계열을 0으로 미리 만듦. 시작 직후 첫 증가가 처음 보이는 시계열이면
+    increase()가 그 값을 기준점으로 써서 알림(BadSignatureSpike, ForgedEventRejected)이 놓침."""
+    for result in WEBHOOK_RESULTS:
+        WEBHOOK_REQUESTS.labels(result, node)
+    for reason in PG_VERIFY_REASONS:
+        PG_VERIFY_FAILURES.labels(reason)

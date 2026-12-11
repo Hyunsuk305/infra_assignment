@@ -1,0 +1,4 @@
+run_id=lb-check-1211-203440 target=https://10.0.1.72/webhooks/payments
+target_rps  achieved_rps  p95_ms  first_try_fail_rate
+         5             5    30.4  0
+total: requests=100 rps=5 p95_ms=30.4 first_try_fail_rate=0 retries=0 gave_up=0 register_failed=0

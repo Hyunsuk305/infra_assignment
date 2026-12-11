@@ -53,6 +53,8 @@ resource "cloudstack_loadbalancer_rule" "entry" {
   public_port   = 443
   private_port  = 443
   member_ids    = cloudstack_instance.app[*].id
+  # S4 개선: 출발지 제한 (LB 가상 라우터 haproxy의 출발지 검사). null이면 제한 없음
+  cidrlist = var.entry_lb_restrict_source ? var.webhook_source_cidrs : null
 
   # 12/10 import 뒤 state 맞춤 (docs/provider-patch.md 7장). provider 0.7.0의 Read는
   #   - network_id: state에 이미 값이 있을 때만 읽어 채움 → import한 LB는 계속 빈 값 → ForceNew라 replace가 나옴
