@@ -38,7 +38,7 @@ for (const st of STAGES) {
 const maxRps = Math.max(...STAGES.map((s) => s.rps));
 
 const thresholds = {
-  // 【가정】 PLAN.md 9장: p95 < 300ms, 실패율 < 0.1%. 단계별 값도 요약에 나오도록 태그별 기준을 둠
+  // PLAN.md 9장 (2026-12-12 확정, SLO와 같음): p95 < 300ms, 실패율 < 0.1%. 단계별 값도 요약에 나오도록 태그별 기준을 둠
   'http_req_duration{kind:webhook}': ['p(95)<300'],
   'http_reqs{kind:webhook}': ['count>=0'], // 전체 웹훅 수·RPS (등록 요청 제외)
   hb_first_try_failed: ['rate<0.001'],

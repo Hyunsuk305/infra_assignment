@@ -447,3 +447,42 @@
 - 실행한 검증: fmt·validate·tflint(preset all, 모듈 2개)·trivy 0·ruff(scenarios 포함)·pytest 27 passed·promtool check rules 21개·scripts/*.ps1 구문 검사·retry-detail.py 가짜 DB 시험·gitleaks(발견 9건 모두 gitignore 대상 .deploy/ 등, 커밋 대상 0건, DUMMY-LEAK 값 커밋 대상에 없음, 연습 보고서는 REDACTED)
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-12] Phase 9 - SLO 목표값 확정 표시, 재시도 분석 준비
+- 맡긴 일: 사용자가 확정한 SLO 목표 6개(수신 성공률 99.9%, 수신 p95 300ms, 처리 지연 p95 5초, 앱 장애 중단 10초, DB RTO 5분, S4 탐지→키 교체 30분)의 【가정】을 "2026-12-12 확정"으로 바꾸기, 재시도 12건 분석 명령 안내
+- AI가 만든 것: docs/PLAN.md 2.2 표 5개·S4 대응 목표 1개, config/monitoring/rules/slo.yml 머리 주석, docs/s4.md 5장(같은 30분 목표)
+- 그대로 둔 【가정】: RPO(PLAN.md 2.2), 알림 조건(PLAN.md 8.4·slo.yml 3줄), k6 thresholds(PLAN.md 9장), 용량 산정·서브넷 값 — 이번 확정 목록에 없음
+- 실행한 검증: 변경은 문서와 YAML 주석 한 줄뿐 (git diff 확인). Docker Desktop이 꺼져 있어 promtool은 다시 돌리지 않음 (주석만 바뀌어 규칙 영향 없음)
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-12] Phase 9 - 재시도 12건 원인 정리, 나머지 【가정】 확정
+- 맡긴 일: 사람이 실행한 retry-detail.py·HAProxy 로그 결과를 results.md 표로 정리, 나머지 【가정】(RPO, 알림 조건, k6 기준값, 용량 산정, 서브넷)을 "2026-12-12 확정"으로
+- AI가 만든 것:
+  - scenarios/S4/1211/results.md: 단계별 요약 표, 이벤트별 대조 표(Mock PG 12건 ↔ HAProxy 503·502, UTC→KST), 원인, 개선안(적용 안 함)
+  - docs/s4.md 5장 재시도 줄
+  - 【가정】 → 확정: docs/PLAN.md(용량 6곳, RPO, 서브넷 3곳(상자 폭 유지), 알림 조건 표, k6 thresholds), slo.yml 3줄, Grafana 패널 설명 2개, docs/measure.md 2곳, tests/k6/webhook-load.js 주석
+- 분석 결과: 재시도 12건 = app 재배포 중 api 컨테이너 재시작(app-2 ①, app-1·app-2 ③). 헬스체크가 DOWN으로 표시하기 전 요청이 그 서버로 가서 503 SC(연결 거부, 같은 서버 재시도 3회 후 약 3초) 11건, 502 SH 1건 → Mock PG 2회째 200. ② Mock PG 재시작은 재시도 0. HAProxy 실패 17건 중 5건(① app-1 재시작)은 rotate run 밖 — 같은 시각 verify 공격의 burst로 추정, 그 run은 조회 안 함
+- 그대로 둔 【가정】: S1 대응 목표(PLAN.md 9장 S1, SCOPE.md S1), 일정(PLAN.md 마감일) — 이번 목록에 없음
+- 실행한 검증: Grafana JSON 파싱, 서브넷 상자 줄 표시 폭 비교(변경 전과 같음). 규칙은 주석만 바뀜
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-12] Phase 9 - S1 대응 목표 확정
+- 맡긴 일: S1 대응 목표 【가정】 확정
+- AI가 만든 것: docs/SCOPE.md S1 "1분 안에 수신 재개, 유실 0건 (2026-12-12 확정)", docs/PLAN.md 10장 S1에 "SCOPE.md S1로 대체, 확정 목표 1분" 표시
+- 판단: PLAN.md(10분, DB+app 장애)와 SCOPE.md(1분, 진입점 장애)가 달랐음. CLAUDE.md 규칙대로 SCOPE.md를 따름. 근거 측정값은 scenarios/S1/1210-225034-lb-drop 중단 4.0초
+- 실행한 검증: 문서 변경만
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-12] Phase 9 - 최종 재생성 실행 기록
+- 맡긴 일: 사람이 실행한 최종 재생성(12/12) 결과 기록, "ubuntu login:이면 -replace" 대처법과 PowerShell -replace 인자 따옴표 주의를 rebuild.md에 추가, 검사 후 커밋·push
+- 결과 (사람이 측정): destroy 23개 20:21:56 완료, apply 24개 20:25:19 완료, 공인 IP 그대로. cloud-init·MTU 1450·Docker 6대, readyz 200×3, db-2 streaming, k6 rebuild-check 99건 실패 0, Targets 18 UP, 알림 10 Inactive, 21:05 백업, plan No changes
+- 문제 (사람이 겪고 해결):
+  - 새 VPC에서 VM 6대가 첫 부팅 때 메타데이터를 못 받음(콘솔 "ubuntu login:", SSH Permission denied), 재부팅으로 안 풀림 → `terraform apply -replace`로 bastion 먼저, 나머지 5대 다시 만듦
+  - 새 PowerShell 창에서 TF_CLI_CONFIG_FILE 없이 plan → 원래 provider가 LB Read에서 panic (패치 필요성 재확인)
+- AI가 만든 것: docs/rebuild.md 3장(-replace 대처, 주소·따옴표), 4장(12/12 실행 기록), 8번 줄에 3장 안내
+- 실행한 검증: PowerShell 7.7에서 `'-replace=cloudstack_instance.db["db-1"]'`가 terraform에 그대로 넘어가는 것 확인 (`\"`로 쓰면 백슬래시까지 넘어감 → 문서에 반영). fmt·validate·tflint·trivy·ruff·pytest·gitleaks는 아래 커밋 전에 실행
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

@@ -1,4 +1,4 @@
-# 최종 전체 재생성 절차 (12/11)
+# 최종 전체 재생성 절차 (12/11 작성, 12/12 실행)
 
 목표 구성: `app_count = 3`, `entry_mode = "lb"`, 패치한 provider(docs/provider-patch.md), DB는 **db-1 Primary + db-2 복제본**으로 새로 시작.
 VM은 6대입니다 (bastion, app-1~3, db-1, db-2). 모든 명령은 PC PowerShell, 저장소 루트에서. apply·destroy는 사람이 실행합니다.
@@ -23,7 +23,7 @@ VM은 6대입니다 (bastion, app-1~3, db-1, db-2). 모든 명령은 PC PowerShe
 | 5 | 콘솔 인스턴스 목록 (보기만) | 웹 콘솔 → Instances | 📸 6대 Running |
 | 6 | 새 SSH 설정 | `terraform -chdir=terraform output -raw ssh_config` → `~/.ssh/config`의 hb-* 부분 교체 | 공인 IP가 바뀌었는지 |
 | 7 | 옛 호스트 키 지우기 (VM을 새로 만들어 키가 바뀜) | 아래 7번 명령 | - |
-| 8 | 6대 cloud-init·MTU | 아래 8번 명령 | 모두 `status: done`, NIC `mtu 1450`. 실패한 VM은 docs/vm-mtu.md "수동 단계" |
+| 8 | 6대 cloud-init·MTU | 아래 8번 명령 | 모두 `status: done`, NIC `mtu 1450`. 실패한 VM은 docs/vm-mtu.md "수동 단계". **콘솔에 `ubuntu login:`만 나오고 SSH가 Permission denied면 3장 (`-replace`)** |
 | 9 | Docker 설치 확인 | 아래 9번 명령 | 6대 모두 버전 출력 |
 | 10 | 외부 통신 닫기 | tfvars `bootstrap_egress_open = false` → `terraform -chdir=terraform plan` → `apply` | ACL 규칙 삭제만 |
 | 11 | 진입점 IP가 바뀌었으면 | `.deploy\hb-bastion.env`의 `ENTRY_PUBLIC_IP` 수정 (`terraform -chdir=terraform output -raw entry_public_ip`) | 다음 단계에서 `-RenewCert` |
@@ -71,3 +71,36 @@ ssh hb-bastion "curl -s -X POST -H Content-Type:application/json -d '{}' http://
 | DB | 새 디스크라 데이터 없음. db-1이 Primary(`-PrimaryDb 10.10.3.11`), db-2는 `init-standby.sh`로 복제 |
 | 진입점 IP | CloudStack이 새로 줌 → 바뀌면 11·13번(-RenewCert) 필요. 관리자 화면은 bastion 터널 |
 | known_hosts | 같은 IP라도 VM 호스트 키가 바뀌므로 7번 필수 |
+
+## 3. VM이 메타데이터를 못 받았을 때: `-replace` (12/12 실제로 겪음)
+| 증상 | 원인 (추정) | 대처 |
+|---|---|---|
+| 콘솔에 `ubuntu login:`만 보이고, SSH는 `Permission denied (publickey)` | 첫 부팅 때 cloud-init이 새 VPC의 가상 라우터에서 메타데이터(SSH 키·user-data)를 못 받음. 키가 안 들어가 접속 불가 | 재부팅으로는 안 풀림 (12/12 확인) → 그 VM을 Terraform으로 다시 만듦 |
+
+- **bastion을 먼저** 다시 만들고 접속되는지 확인한 뒤, 나머지 VM을 다시 만듭니다 (나머지는 bastion을 거쳐 접속).
+- 다시 만들면 호스트 키가 바뀌므로 7번(`ssh-keygen -R`)을 다시 합니다. 사설 IP는 고정값이라 그대로입니다.
+- **PowerShell에서는 `-replace` 인자를 작은따옴표로 감쌉니다.** 감싸지 않으면 PowerShell이 `[`, `]`, `"`를 먼저 해석해 주소가 깨집니다.
+
+```powershell
+terraform -chdir=terraform apply '-replace=cloudstack_instance.bastion'
+```
+```powershell
+terraform -chdir=terraform apply '-replace=cloudstack_instance.app[0]' '-replace=cloudstack_instance.app[1]' '-replace=cloudstack_instance.app[2]' '-replace=cloudstack_instance.db["db-1"]' '-replace=cloudstack_instance.db["db-2"]'
+```
+- `db["db-1"]`처럼 큰따옴표가 있는 주소도 작은따옴표 안에 그대로 씁니다 (PowerShell 7.7에서 terraform에 그대로 전달됨을 확인). `\"`로 쓰면 백슬래시까지 넘어가 틀린 주소가 됩니다. Windows PowerShell 5.1은 큰따옴표를 지우므로 `\"`가 필요합니다.
+- 패치한 provider(`$env:TF_CLI_CONFIG_FILE`)를 설정한 창에서 실행합니다. 새 PowerShell 창에서 이 설정 없이 plan을 돌리면 원래 provider가 LB Read에서 panic합니다 (12/12 재확인, docs/provider-patch.md).
+
+## 4. 12/12 실행 기록
+| 단계 | 결과 |
+|---|---|
+| destroy | 23개 삭제, 📸 20:21:56 완료 |
+| apply | 24개 생성, 📸 20:25:19 완료. 공인 IP(bastion·진입점) 그대로 → 11번 `.env` 수정 불필요 |
+| 문제 | 새 VPC에서 VM 6대가 첫 부팅 때 메타데이터를 못 받음 → 재부팅으로 안 풀림 → 3장 `-replace`로 bastion 먼저, 나머지 5대 다시 만들어 해결 |
+| 문제 | 새 PowerShell 창에서 `TF_CLI_CONFIG_FILE` 없이 plan → 원래 provider가 LB Read에서 panic (패치가 필요한 이유 재확인) |
+| 8·9번 | 6대 cloud-init done, MTU 1450, Docker 설치 확인 |
+| 14번 | db-2 streaming |
+| 15번 | `/readyz` 200 × 3 |
+| 17번 | k6 rebuild-check 99건, 실패 0 |
+| 18번 | Prometheus Targets 18개 UP, 알림 10개 Inactive |
+| 19번 | 백업 21:05 실행 |
+| 20번 | plan `No changes` |

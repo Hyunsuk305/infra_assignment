@@ -9,7 +9,7 @@
 |---|---|
 | `tests/k6/webhook-load.js` | HMAC 서명 웹훅을 단계별 RPS로 보냄. event_id `{RUN_ID}-{VU}-{ITER}`, 보내기 전에 결제를 Mock PG `POST /api/payments`로 등록(VERIFY_WITH_PG=true 대비, 웹훅 지표와 분리), 2xx가 아니면 최대 3회 재시도. 단계별 RPS·p95·실패율을 파일로 저장 |
 | `tests/k6/run.sh` (bastion `/srv/hookbook/k6/run.sh`) | bastion `.env`에서 `ENTRY_PUBLIC_IP`, `MOCKPG_KEY_ID`, `MOCKPG_SECRET`를 읽어 k6 컨테이너 실행. 결과는 `/srv/hookbook/k6-results/<RUN_ID>-summary.{txt,json}` |
-| `config/monitoring/rules/slo.yml` | SLI 기록 규칙 + 알림 규칙 (PLAN.md 2.2, 8.4의 【가정】 목표값) |
+| `config/monitoring/rules/slo.yml` | SLI 기록 규칙 + 알림 규칙 (PLAN.md 2.2, 8.4 목표값, 2026-12-12 확정) |
 | `config/monitoring/grafana/dashboards/hookbook.json` | 대시보드 "HookBook 측정 (Phase 6)": SLO 현재값 4칸 + 수신 RPS, p95, 에러율, 큐, 처리 지연, CPU, DB 연결 수, 잠금 대기, 복제 지연, 수집 상태 (같은 시간축) |
 | `config/monitoring/postgres-exporter/queries.yaml` + bastion compose `pg-exporter-db1/db2` | DB 연결 수·잠금 대기·복제 지표 (계정 `hb_readonly` = 백업과 같은 `BACKUP_DB_PASSWORD`) |
 | `tests/s1/probe.py` (bastion `/srv/hookbook/s1/probe.py`) | 0.2초마다 서명된 웹훅 1건, 응답 코드·`X-Served-By`·시각(ms)을 CSV로 |
@@ -164,7 +164,7 @@ cd /srv/hookbook && docker compose logs --since 2m haproxy | tail -5
 
 ## 5. SLO와 알림 (Prometheus Alerts 화면)
 
-목표값은 모두 PLAN.md 2.2·8.4의 **【가정】** 값입니다.
+목표값은 모두 PLAN.md 2.2·8.4 값입니다 (2026-12-12 확정).
 
 | SLI (기록 규칙) | 목표 | 알림 |
 |---|---|---|

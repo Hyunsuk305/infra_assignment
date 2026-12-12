@@ -1,6 +1,6 @@
 # SLI 기록 규칙 + 알림 규칙 (docs/PLAN.md 2.2 SLI·SLO, 8.4 알림). Alertmanager 없이 Prometheus Alerts 화면에서 확인
-# 목표값은 모두 PLAN.md의 【가정】 값: 수신 성공률 99.9%, 수신 p95 300ms, 처리 지연 p95 5초
-# 알림 조건(30초, 1%, 30초 지연 등)도 PLAN.md 8.4의 【가정】 값
+# 목표값은 PLAN.md 2.2 (2026-12-12 확정): 수신 성공률 99.9%, 수신 p95 300ms, 처리 지연 p95 5초
+# 알림 조건(30초, 1%, 30초 지연 등)은 PLAN.md 8.4 (2026-12-12 확정, S1·S4에서 동작 확인)
 
 groups:
   - name: hookbook-sli

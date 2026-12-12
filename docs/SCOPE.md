@@ -125,7 +125,7 @@ VM에서 밖으로 나가는 통신은 학교 방화벽이 **허용 목록 방�
 | 항목 | 내용 |
 |---|---|
 | 상황 | 30 RPS로 웹훅이 들어오는 중 app-1 VM 정지 |
-| 대응 목표 | 1분 안에 수신 재개, 유실 0건 【가정】 |
+| 대응 목표 | 1분 안에 수신 재개, 유실 0건 (2026-12-12 확정, lb 구성 측정 중단 4.0초) |
 | 개선 전 (`entry_mode="direct"`) | floating IP가 app-1에 직접 붙어 있어서 서비스 전체 중단 → 사람이 Terraform으로 floating IP를 app-2로 옮김 (수동 RTO 측정). Mock PG 재시도로 유실은 0 기대 |
 | 개선 (`entry_mode="vip"`) | Terraform으로 VIP 포트·VRRP 규칙 추가 + keepalived 설치 |
 | 개선 후 | 같은 장애 → VIP가 app-2로 자동 이동 (자동 RTO 측정) |
