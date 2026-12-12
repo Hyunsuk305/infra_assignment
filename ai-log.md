@@ -507,3 +507,13 @@
 - 실행한 검증: 고친 문자열을 PowerShell로 출력해 "2건/초 × 180초 = 360건" 확인, 검사는 아래 커밋 전에 실행
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-12] Phase 9 - GitHub Actions CI, Conftest 정책 3개, THIRD_PARTY 정리
+- 맡긴 일: push·PR CI(fmt, init -backend=false + validate, tflint preset all, trivy, conftest, gitleaks, ruff, pytest + PostgreSQL 서비스 컨테이너, 시크릿 없음), Conftest 정책 ①SSH 0.0.0.0/0 ②DB 5432 출발지 ③VM 태그 project·env·role + 위반 예시, THIRD_PARTY.md 정리, static-analysis.md에 결과
+- 결정 (사람이 선택): ② 정책은 app 티어 외에 public 티어(bastion 백업)와 DB 티어 /32(복제)를 이름 붙인 예외로 허용
+- AI가 만든 것: .github/workflows/ci.yml, terraform/policy/terraform.rego, terraform/policy/testdata/{ssh-world,db-external,vm-no-tags}/main.tf(.gitkeep 삭제), THIRD_PARTY.md(keepalived·pgBackRest 삭제, pre-commit 4.7.0, Docker Engine 29.10.2, Conftest·GitHub 액션 추가), docs/static-analysis.md(Conftest·CI 절), docs/PLAN.md 8.2(구현 내용, `--combine`), docs/SCOPE.md(Conftest 12/12 추가)
+- 명세와 다른 점: PLAN.md 8.2의 태그는 project·owner·env였지만 사용자 요청대로 project·env·role. conftest 명령에 `--combine` 추가(변수·locals가 여러 파일에 있음). CLAUDE.md 4장의 `conftest test ... terraform/`(폴더 전체)는 testdata 위반 예시까지 읽어 실패하므로 `terraform/*.tf`로 실행
+- 오류: 첫 정책에서 `db_allowed`가 자기 자신을 불러 OPA가 거부(rego_recursion_error) → 목록 검사 규칙을 따로 나눠 해결
+- 실행한 검증: conftest(Docker 0.71.1) 실제 설정 3 passed / 위반 예시 3개 모두 exit 1(3·3·2건) / 실제 설정 복사본을 일부러 고치면 ①②③ 각 1건 실패. CI 이미지 그대로 깨끗한 복사본에서 fmt·validate(root, smoke, 레지스트리 provider)·tflint·trivy 모두 exit 0, gitleaks 컨테이너(safe.directory) 전체 이력 no leaks, ruff 통과. PC tflint·validate는 메모리 부족(paging file)으로 실패, pytest는 Docker Desktop 일시정지로 DB를 못 띄워 이번엔 미실행(앱 코드 변경 없음, 같은 날 27 passed) → GitHub Actions 결과로 확인
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

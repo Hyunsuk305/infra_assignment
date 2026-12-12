@@ -13,7 +13,7 @@
 | DB | Primary/Replica, 승격 스크립트 | **db-1(Primary) + db-2(스트리밍 복제, 기본 비동기)**, 승격 스크립트 (12/9 필수로) |
 | 백업 | pgBackRest + WAL + PITR | **`pg_dump` 5분 주기** (bastion에서 실행, bastion 볼륨에 저장) |
 | 모니터링 | Prometheus + Grafana + Alertmanager + egress 감시 | **Prometheus + Grafana** (Alertmanager는 2단계) |
-| DevSecOps | Conftest + CI | **CI만** (fmt, validate, tflint, trivy, gitleaks, ruff, pytest). Conftest는 2단계 |
+| DevSecOps | Conftest + CI | **CI만** (fmt, validate, tflint, trivy, gitleaks, ruff, pytest). Conftest는 2단계 → 12/12 추가 |
 | S1 | DB Primary 장애 | **진입점 장애** (app-1 다운) |
 | S4 | 키 유출 + 위조 + egress 비콘 | 키 유출 + 위조 웹훅. **egress 비콘 제외** |
 | 측정 | M1~M10 | M1~M10 (12/9: M6 동기/비동기 복제 비교 다시 포함, 보고서 7.4) |
@@ -159,7 +159,7 @@ VM에서 밖으로 나가는 통신은 학교 방화벽이 **허용 목록 방�
 
 ## 7. 2단계 (점수 올리기, 이 순서로)
 1. ~~db-2 Replica + DB 페일오버~~ → 12/9 필수로 올림 (`docs/db-failover.md`)
-2. **Conftest 정책 2개** (`deny_ssh_world`, `require_tags`) + 위반 예시
+2. ~~Conftest 정책 2개~~ → 12/12 3개(SSH 0.0.0.0/0, DB 5432 출발지, VM 태그) + 위반 예시 + CI에 포함 (`docs/static-analysis.md`)
 3. **Alertmanager** 알림 규칙 (AppInstanceDown, WebhookErrorRateHigh)
 4. 시연 영상
 

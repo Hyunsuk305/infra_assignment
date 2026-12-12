@@ -1,0 +1,101 @@
+# CI: push·PR마다 정적 분석과 테스트 (CLAUDE.md 4장 통과 조건과 같은 검사)
+# - 시크릿을 쓰지 않음. Terraform은 init -backend=false + validate만 (레지스트리 provider, plan·apply 없음)
+# - 도구는 PC와 같은 버전의 공식 컨테이너 이미지로 실행 (THIRD_PARTY.md)
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  TERRAFORM_IMAGE: hashicorp/terraform:1.17.1
+  TFLINT_IMAGE: ghcr.io/terraform-linters/tflint:v0.66.0
+  TRIVY_IMAGE: aquasec/trivy:0.77.0
+  CONFTEST_IMAGE: openpolicyagent/conftest:v0.71.1
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1
+
+jobs:
+  terraform:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: terraform fmt
+        run: docker run --rm -v "$PWD:/w" -w /w "$TERRAFORM_IMAGE" fmt -check -recursive terraform
+
+      - name: terraform validate (root, smoke)
+        run: |
+          for m in terraform terraform/smoke; do
+            echo "== $m"
+            docker run --rm -v "$PWD:/w" -w "/w/$m" "$TERRAFORM_IMAGE" init -backend=false -input=false -no-color
+            docker run --rm -v "$PWD:/w" -w "/w/$m" "$TERRAFORM_IMAGE" validate -no-color
+          done
+
+      - name: tflint (preset all)
+        run: |
+          for m in terraform terraform/smoke; do
+            echo "== $m"
+            docker run --rm -v "$PWD:/data" -w /data "$TFLINT_IMAGE" --chdir="$m" --config /data/terraform/.tflint.hcl --format compact
+          done
+
+      - name: trivy config
+        run: docker run --rm -v "$PWD:/w" -w /w "$TRIVY_IMAGE" config --quiet --exit-code 1 terraform/
+
+      - name: conftest (실제 설정은 통과)
+        run: >
+          docker run --rm -v "$PWD:/w" -w /w --entrypoint sh "$CONFTEST_IMAGE" -c
+          'conftest test --no-color --parser hcl2 --combine -p terraform/policy terraform/*.tf'
+
+      - name: conftest (위반 예시는 모두 실패해야 함)
+        run: |
+          for d in terraform/policy/testdata/*/; do
+            echo "== $d"
+            if docker run --rm -v "$PWD:/w" -w /w --entrypoint sh "$CONFTEST_IMAGE" -c \
+                "conftest test --no-color --parser hcl2 --combine -p terraform/policy ${d}*.tf"; then
+              echo "::error::$d 위반 예시가 정책을 통과했습니다"; exit 1
+            fi
+          done
+
+  python:
+    runs-on: ubuntu-24.04
+    services:
+      # docker-compose.test.yml과 같은 테스트 전용 DB (trust 인증, 더미 데이터만)
+      postgres:
+        image: postgres:17.12
+        env:
+          POSTGRES_DB: hookbook_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hookbook_test"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: install
+        run: pip install -e "app[dev]"
+      - name: ruff
+        run: ruff check app/ mock-pg/
+      - name: pytest
+        env:
+          HB_TEST_DB_HOST: localhost
+          HB_TEST_DB_PORT: "55432"
+        run: pytest -q
+
+  gitleaks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # 전체 이력 검사
+      - name: gitleaks (전체 이력)
+        # 컨테이너 사용자와 저장소 소유자가 달라 git이 거부(dubious ownership)하지 않도록 safe.directory 지정
+        run: >
+          docker run --rm -v "$PWD:/repo" -w /repo
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo
+          "$GITLEAKS_IMAGE" git --no-banner --redact --exit-code 1 /repo

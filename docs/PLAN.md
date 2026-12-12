@@ -431,13 +431,15 @@ MOCK_PG_BASE_URL=https://bastion:8443
 조치 내역과 조치하지 않은 항목의 사유는 `docs/static-analysis.md`에 표로 적습니다 (항목, 심각도, 조치/미조치, 사유).
 
 ### 8.2 Policy as Code (Conftest, `terraform/policy/`)
+2026-12-12 구현 (`terraform/policy/terraform.rego`). CloudStack이라 보안 그룹 대신 Network ACL을 검사합니다.
+
 | 규칙 | 내용 |
 |---|---|
-| `deny_ssh_world` | 보안 그룹 규칙에서 22번 포트의 `remote_ip_prefix`가 `0.0.0.0/0`이면 거부 |
-| `require_tags` | VM에 `project`, `owner`, `env` 태그(metadata)가 없으면 거부 |
-| `deny_db_public` (추가) | DB 보안 그룹에 App 서브넷이 아닌 대역의 5432 허용이 있으면 거부 |
+| ① SSH | ACL ingress에서 22번(포트 범위·protocol all 포함)이 `0.0.0.0/0`에 열릴 수 있으면 거부 |
+| ② DB 5432 | DB 티어 5432 출발지가 app 티어, public 티어(bastion 백업), DB 티어 안 /32(db-1↔db-2 복제)가 아니면 거부 |
+| ③ 태그 | VM(`cloudstack_instance`)에 `project`, `env`, `role` 태그가 없으면 거부 (12/12 사용자 요청으로 `owner` 대신 `role`) |
 
-- CI: `conftest test --parser hcl2 -p terraform/policy terraform/*.tf` (plan 없이 HCL 직접 검사)
+- CI: `conftest test --parser hcl2 --combine -p terraform/policy terraform/*.tf` (plan 없이 HCL 직접 검사. 변수·locals가 여러 파일에 있어 `--combine`)
 - 로컬(VPN): `terraform plan -out tf.plan; terraform show -json tf.plan > plan.json; conftest test plan.json`
 - `terraform/policy/testdata/`에 **일부러 규칙을 어긴 예시**를 두고 실제로 걸러지는지 캡처합니다.
 
