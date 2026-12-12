@@ -486,3 +486,24 @@
 - 실행한 검증: PowerShell 7.7에서 `'-replace=cloudstack_instance.db["db-1"]'`가 terraform에 그대로 넘어가는 것 확인 (`\"`로 쓰면 백슬래시까지 넘어감 → 문서에 반영). fmt·validate·tflint·trivy·ruff·pytest·gitleaks는 아래 커밋 전에 실행
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-12] Phase 9 - S1 lb 유실 재측정 준비 (Mock PG burst + 대사)
+- 맡긴 일: 12/10 S1 lb 측정에 대사 기록이 없고 k6 gave_up=50이어서 유실 0건이 확인되지 않음 → s1.ps1에 Mock PG burst·대사 옵션, SCOPE·PLAN의 S1 유실 0건을 "미확인 (대사 기록 없음)"으로, 12/10 timeline에 한계 기록
+- AI가 만든 것:
+  - scripts/s1.ps1 `-WithBurst`(-BurstRate 2, -BurstSec 180, -DrainTimeoutSec 1200): 장애 전 Mock PG burst 시작 → 복구 뒤 Mock PG 재시도가 끝날 때까지(만든 결제 = 요청 수, 재시도 중·대기 0) 기다림 → 대사 API로 burst·k6 run 대조 → results.md. 시각을 HH:mm:ss로(중단 시간은 probe 밀리초로 계산), timeline에 "k6는 3회만 재시도" 설명
+  - 대사 API 호출: bastion → app-2 api:8000, 관리자 키는 .deploy/hb-app-1.env에서 읽어 curl stdin(-H @-)으로만 전달
+  - tests/s1/probe.py: 보내기 전에 결제를 Mock PG에 등록 (VERIFY_WITH_PG=true에서 probe 웹훅 거부·ForgedEventRejected 오탐 방지)
+  - docs/SCOPE.md·PLAN.md S1 대응 목표: 수신 재개 1분은 확정 유지, 유실 0건은 미확인
+  - scenarios/S1/1210-225034-lb-drop/timeline.md "한계": 대사 안 함, gave_up=50의 저장 여부 미확인, 재생성으로 DB 삭제
+- 실행한 검증: scripts/*.ps1 구문 검사 0, ruff 통과, pytest 27 passed(Docker 켠 뒤), probe 등록을 로컬 Mock PG로 시험(등록·조회 200), 관리자 키 줄 파싱 시험(주석 제거). VM에서는 미실행
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-12] Phase 9 - S1 lb 재측정 결과 반영
+- 맡긴 일: S1 재측정 결과로 SCOPE·PLAN의 "유실 0건: 미확인"을 확인으로 바꾸기, s1.ps1 timeline 숫자 빠짐 버그 수정과 이번 timeline 줄 고치기, 검사 후 커밋·push
+- 결과 (사람이 측정, scenarios/S1/1212-215059-lb-drop): 중단 6.0초, Mock PG burst 360/360 저장, missing 0, duplicate 0, 정산 불일치 0 (burst 재시도 발생 7, 최종 실패 0). k6 missing 32 = k6가 3회 재시도 후 포기한 32건 (k6 요약 gave_up과 같음)
+- AI가 만든 것: docs/SCOPE.md·PLAN.md S1 "유실 0건 확인 (2026-12-12 재측정, Mock PG 360건 대사, 중단 6.0초)", scripts/s1.ps1 `${BurstRate}건`·`${burstCount}건`, 이번 timeline.md burst 줄(360건, results.md 근거와 고친 이유 표시)
+- 오류: PowerShell 문자열에서 `$BurstRate건`처럼 변수 뒤에 한글이 붙어 변수 이름으로 읽혀 값이 빠짐 (12/11 s4.ps1과 같은 종류, 사람이 결과에서 발견). scripts/*.ps1 전체를 다시 검색해 이 2곳뿐임을 확인
+- 실행한 검증: 고친 문자열을 PowerShell로 출력해 "2건/초 × 180초 = 360건" 확인, 검사는 아래 커밋 전에 실행
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

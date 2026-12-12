@@ -4,6 +4,7 @@
   python3 /srv/hookbook/s1/probe.py --seconds 240 --out /srv/hookbook/s1-results/<run>.csv
 CSV: time(HH:MM:SS.mmm), epoch, code(0 = 연결 실패/시간 초과), served_by(X-Served-By), ms, event_id
 서명 키·진입점은 /srv/hookbook/.env의 MOCKPG_KEY_ID, MOCKPG_SECRET, ENTRY_PUBLIC_IP
+보내기 전에 결제를 Mock PG(--mockpg)에 등록 → VERIFY_WITH_PG=true에서도 거부(ForgedEventRejected 오탐) 없음
 """
 
 import argparse
@@ -34,6 +35,7 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--interval", type=float, default=0.2)
     ap.add_argument("--env", default="/srv/hookbook/.env")
+    ap.add_argument("--mockpg", default="http://127.0.0.1:8080", help="빈 값이면 등록 안 함")
     a = ap.parse_args()
 
     secret = env_get(a.env, "MOCKPG_SECRET")
@@ -57,6 +59,8 @@ def main() -> None:
                 "order_id": f"ord-{event_id}", "amount": 1000, "currency": "KRW",
                 "occurred_at": datetime.now().astimezone().isoformat(),
             }).encode()
+            if a.mockpg:
+                register(a.mockpg, event_id, run)
             ts = str(int(time.time()))
             sig = hmac.new(secret.encode(), ts.encode() + b"." + body, hashlib.sha256).hexdigest()
             req = urllib.request.Request(url, data=body, method="POST", headers={
@@ -76,6 +80,18 @@ def main() -> None:
                         code, served, int((time.time() - started) * 1000), event_id])
             f.flush()
             time.sleep(max(0.0, a.interval - (time.time() - started)))
+
+
+def register(base: str, event_id: str, run: str) -> None:
+    # 실패해도 측정은 계속 (그 건은 재확인에서 거부될 수 있음)
+    req = urllib.request.Request(f"{base}/api/payments", method="POST",
+                                 headers={"Content-Type": "application/json"},
+                                 data=json.dumps({"event_id": event_id, "merchant_id": "m-0001",
+                                                  "amount": 1000, "run_id": run}).encode())
+    try:
+        urllib.request.urlopen(req, timeout=2).close()
+    except Exception as e:  # noqa: BLE001
+        print(f"register 실패 {event_id}: {e}", flush=True)  # probe 로그(<run>-probe.log)에 남음
 
 
 if __name__ == "__main__":

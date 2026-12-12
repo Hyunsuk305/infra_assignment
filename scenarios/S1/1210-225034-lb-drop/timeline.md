@@ -36,3 +36,8 @@ total: requests=5880 rps=30.9 p95_ms=1856.2 first_try_fail_rate=0.02256574271499
 
 - 원본: `1210-225034-lb-drop.csv` (probe 전체), k6 `*-summary.json`
 - 실패가 장애 구간 뒤에도 띄엄띄엄 남으면 LB가 죽은 app-1로 계속 보내는 것(헬스체크 없음)일 수 있음 → docs/measure.md "LB 헬스체크"
+
+## 한계 (2026-12-12 추가)
+- 이 측정에서는 대사(Mock PG·k6가 보낸 건수와 DB 저장 건수 대조)를 하지 않았음 → **유실 0건은 확인되지 않음**.
+- k6 요약의 `gave_up=50`: k6가 같은 event_id로 3회만 재시도하고 포기한 웹훅 수. 이 중 DB에 저장된 건수는 확인하지 않았고, 12/12 재생성으로 DB가 지워져 지금은 확인할 수 없음.
+- 유실은 `scripts/s1.ps1 -Mode lb -Fault drop -WithBurst` 재측정(Mock PG burst + 대사 API)으로 확인함.
