@@ -275,14 +275,6 @@
 - 확인한 방법: 리포트 9.2의 방법으로 확인
 - AI가 틀린 부분: 본문 참고
 
-### [2026-12-09] 사례 5 - PowerShell Select-String 인자 순서 실수
-- 증상: (사람이 작성: 실행한 명령과 나온 결과/오류)
-- 원인(일반적인 동작, 실제 명령으로 확인 필요): `Select-String`은 이름 없이 쓰면 첫 번째 값이 `-Pattern`, 두 번째 값이 `-Path`임. `Select-String <파일> <찾을 말>`처럼 grep 습관대로 쓰면 파일 이름을 패턴으로, 찾을 말을 파일 경로로 해석해 "경로를 찾을 수 없음" 오류가 나거나 아무것도 찾지 못함 → "없다"로 잘못 판단할 수 있음
-- 조치: 인자 이름을 붙여서 씀 `Select-String -Path <파일> -Pattern <찾을 말>` (scripts/deploy.ps1도 이 형식). 파이프로 넘길 때는 `Get-Content <파일> | Select-String -Pattern <찾을 말>`
-- 배운 점(초안): 확인 명령이 "결과 없음"을 낼 때는 명령 자체가 맞는지(인자 해석)를 먼저 의심. Windows/Linux 명령을 오갈 때 인자 이름을 생략하지 않기
-- 확인한 방법: 리포트 9.2의 방법으로 확인
-- AI가 틀린 부분: 본문 참고
-
 ### [2026-12-09] 사례 6 - pg_hba 추가 명령의 grep이 AI가 써 둔 주석 줄에 걸려 건너뜀
 - 증상: 페일오버 뒤 db-1을 db-2의 복제본으로 되살리는 첫 시도에서 pg_basebackup이 `no pg_hba.conf entry`로 실패
 - 원인: AI가 안내한 추가 명령 `grep -q '10.10.3.11/32' pg_hba.conf || echo '...' >> pg_hba.conf`에서, grep이 pg_hba.conf 14번 주석 줄("...db-2에 10.10.3.11/32 줄을 추가...")에 걸림 → "이미 있음"으로 판단해 실제 허용 줄을 추가하지 않음. 그 주석도 AI가 같은 날 직접 써 넣은 것. 안내에 `pg_hba_file_rules` 확인 단계가 있었지만 결과를 보기 전에 다음 단계로 넘어갈 수 있는 순서였음
@@ -317,13 +309,13 @@
 
 ### [2026-12-10] Phase 6 보완 - 사례 7: bastion 재배포 뒤 SLO 규칙·대시보드가 안 보임 (파일 권한)
 - 맡긴 일: Prometheus Alerts "No rules found", Grafana에 HookBook 대시보드 없음 (Targets는 postgres까지 UP). 마운트·경로·권한 확인 후 수정
-- 증상: (사람이 작성 — 재시작 로그, `ls -ld` 결과)
+- 증상: bastion 재배포 뒤 Prometheus Alerts 화면이 'No rules found', Grafana에 HookBook 대시보드 없음 (Targets는 모두 UP)
 - 원인(로컬 재현으로 확인): 새로 올린 monitoring/rules, grafana/dashboards, grafana/provisioning/dashboards를 컨테이너 사용자(Prometheus 65534, Grafana 472)가 읽을 수 없으면
   - Prometheus: rule_files glob이 아무것도 못 찾아 **오류 로그 없이** 규칙 0개 ("No rules found")
   - Grafana: `can't read dashboard provisioning files ... permission denied` 로그, 대시보드 없음
   - 경로·마운트 설정은 맞았음 (같은 파일로 로컬 Prometheus 21개 규칙, Grafana 대시보드 확인). DB 쪽은 이미 `chmod -R a+rX sql`을 하고 있었는데, 12/10에 bastion에 새 폴더를 넣으면서 같은 처리를 빠뜨림 (AI 누락)
 - AI가 만든 것: scripts/deploy.ps1 (bastion 준비 단계에 `chmod -R a+rX monitoring k6`, 재시작 뒤 컨테이너 사용자로 `promtool check rules`와 Grafana 파일 읽기 확인 — 못 읽으면 배포가 실패), docs/measure.md 1장 (바로 고치는 명령)
-- 실행한 검증: 로컬 Docker 볼륨에서 uid 1000 소유 700/600으로 재현 → Prometheus 규칙 그룹 0개, Grafana 검색 결과 없음 + permission denied 로그. `chmod -R a+rX` 뒤 Prometheus 2그룹(11+10개), Grafana HookBook 폴더 확인. deploy.ps1 문법 검사 오류 0. VM에서는 미확인
+- 실행한 검증: 로컬 Docker 볼륨에서 uid 1000 소유 700/600으로 재현 → Prometheus 규칙 그룹 0개, Grafana 검색 결과 없음 + permission denied 로그. `chmod -R a+rX` 뒤 Prometheus 2그룹(11+10개), Grafana HookBook 폴더 확인. deploy.ps1 문법 검사 오류 0. VM에서는 12/12 재생성 때 이 deploy.ps1로 배포해 알림 규칙 10개가 보이는 것으로 확인 (docs/rebuild.md 18번)
 - 배운 점(초안): 컨테이너에 마운트하는 새 설정 폴더를 추가할 때는 컨테이너 uid가 읽을 수 있는지를 배포 단계에 넣고, "조용히 0개"가 되는 도구는 배포 뒤 개수·읽기를 직접 확인
 - 확인한 방법: 리포트 9.2의 방법으로 확인
 - AI가 틀린 부분: 본문 참고
