@@ -1,29 +1,38 @@
-# HookBook(가칭) — 결제 웹훅 수신·정산 서버
+# HookBook — 결제 웹훅 수신·정산 서버
 
-> 인프라 설계 및 구축 · 2026학년도 2학기 · 최종 과제 (개인)
-> 서비스 이름은 【확인 필요: 실제 회사·서비스 이름과 겹치는지 검색 후 확정】
+> 인프라 설계 및 구축 · 2026학년도 2학기 · 최종 과제 (개인) · 32212274 송현석
+> 공개 저장소: https://github.com/Hyunsuk305/infra_assignment
+> 리포트: [docs/REPORT.pdf](docs/REPORT.pdf) · [docs/REPORT.md](docs/REPORT.md)
 
 ## 소개
 온라인 쇼핑몰을 운영하는 소상공인(가맹점)을 위해, 결제대행사가 보내는 "결제 완료" 웹훅을
 **빠짐없이(유실 0), 한 번만(중복 0)** 저장하고 진짜 결제인지 확인한 뒤 가맹점별·날짜별 정산 금액을 계산합니다.
+학교 Solid Cloud(CloudStack)에 Terraform으로 VM 6대(bastion, app 3대, DB Primary·Replica)와 진입 LB를 만들어 운영했습니다.
+결제대행사는 직접 만든 Mock PG로 대신하고, 데이터는 모두 더미입니다. HookBook은 과제용 이름입니다.
 
 | 우선순위 | 내용 |
 |---|---|
-| 1순위 | 가용성 — 수신 서버와 DB가 멈춰도 유실 없이 복구 |
-| 2순위 | 보안·규제 — 서명 검증, 시크릿 교체, 접근 경로 분리, 관리자 접근 기록 |
+| 1순위 | 가용성 — app·DB 한 대가 멈춰도 웹훅을 잃지 않고 이어서 받음 |
+| 2순위 | 보안 — 서명 검증, 시크릿 교체, 접근 경로 분리, 관리자 접근 기록 |
 
 ## 구성도
-TBD (`docs/diagrams/`)
+![전체 구성도](docs/diagrams/architecture.png)
 
-## 주요 수치
+요청 처리·배포·시나리오 대응 흐름은 `docs/diagrams/`와 리포트 4장에 있습니다.
+
+## 주요 수치 (2026-12-09 ~ 12-12 측정)
 | 항목 | 목표 | 측정값 |
 |---|---|---|
-| 웹훅 수신 지연 p95 @ 100 RPS | 300ms 이하 | TBD(측정 필요) |
-| 유실 건수 | 0건 | TBD(측정 필요) |
-| 중복 처리 건수 | 0건 | TBD(측정 필요) |
-| App 장애 시 서비스 중단 | 10초 이하 | TBD(측정 필요) |
-| DB 장애 시 RTO | 5분 이하 | TBD(측정 필요) |
-| `destroy` → `apply` → `/readyz` 정상까지 | — | TBD(측정 필요) |
+| 웹훅 수신 p95 @ 100 RPS | 300 ms 이하 | 37.6 ms (async 전환 후 150~450 RPS 전체 25.7 ms) |
+| 처리량 | 150 RPS | 시험한 최대 450 RPS까지 첫 시도 실패 0 |
+| 유실 / 중복 | 0 / 0 | 0 / 0 (DB 페일오버 3,000건, S1 재측정 360건 대사) |
+| app 장애 시 수신 중단 | 10초 이하 | 6.0초 (LB 전환 전 94.2초) |
+| DB 장애 시 RTO | 5분 이하 | 7.79초 (쓰기 재개 3.15초) |
+| 백업 복구 | RPO·RTO 측정 | RPO 5분(백업 주기), 35만 건 복원 13.49초 |
+| `destroy` → `apply` 완료 | 재현 가능 | 3분 23초 (서비스 확인까지 약 42분, 리포트 5.4) |
+| S4 키 유출 대응 | 30분 안에 키 교체 | 3분 14초, 위조 정산 반영 25건 → 0건 |
+
+측정 원본: `evidence/04-load/*-summary.*`, `scenarios/S1/`, `scenarios/S4/`, 캡처는 `evidence/`.
 
 ## 실행 방법 (로컬, Windows PowerShell)
 | 할 일 | 명령 |
@@ -73,12 +82,14 @@ PC 쪽 포트를 8080 대신 18080처럼 바꾼 이유: PC의 8080은 다른 프
 | `tests/k6/` | 부하 테스트 |
 | `scenarios/` | 시나리오 S1, S4 기록 |
 | `evidence/` | 캡처 (IP·키·계정은 가림) |
-| `docs/` | 명세(PLAN), 리포트, 정적 분석 기록 |
+| `docs/` | 리포트(REPORT.md, REPORT.pdf), 구성도(diagrams), 명세(PLAN), 정적 분석·재생성·페일오버 기록 |
+| `.github/workflows/` | CI (Terraform fmt·validate·tflint·Trivy·Conftest, ruff·pytest, gitleaks) |
 
 ## 문서
+- 리포트: [docs/REPORT.pdf](docs/REPORT.pdf) (평가 기준), [docs/REPORT.md](docs/REPORT.md)
 - 명세: [docs/PLAN.md](docs/PLAN.md)
 - AI 작업 규칙: [CLAUDE.md](CLAUDE.md) · AI 활용 기록: [ai-log.md](ai-log.md)
 - 오픈소스 목록: [THIRD_PARTY.md](THIRD_PARTY.md)
 
 ## 공개 저장소
-TBD (GitHub 주소)
+https://github.com/Hyunsuk305/infra_assignment

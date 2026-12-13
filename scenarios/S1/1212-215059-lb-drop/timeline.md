@@ -39,3 +39,6 @@ total: requests=5851 rps=30.8 p95_ms=31.1 first_try_fail_rate=0.0165580412189536
 - 원본: `1212-215059-lb-drop.csv` (probe 전체), k6 `*-summary.json`
 - k6 `gave_up`은 k6가 같은 event_id로 3회만 재시도하고 포기한 건수 (Mock PG는 최대 20회, 약 15분). 유실 여부는 results.md 대사로 판단
 - 실패가 장애 구간 뒤에도 띄엄띄엄 남으면 LB가 죽은 app-1로 계속 보내는 것(헬스체크 없음)일 수 있음 → docs/measure.md "LB 헬스체크"
+
+메모: app-2의 .env에 NODE_NAME=app-1로 잘못 넣어서, served_by의 app-1에는 app-2가 응답한 것도 섞여 있다.
+측정 당시 app-2 응답도 app-1로 찍혔다. 중단 시간·대사 결과에는 영향 없음.

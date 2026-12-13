@@ -517,3 +517,12 @@
 - 실행한 검증: conftest(Docker 0.71.1) 실제 설정 3 passed / 위반 예시 3개 모두 exit 1(3·3·2건) / 실제 설정 복사본을 일부러 고치면 ①②③ 각 1건 실패. CI 이미지 그대로 깨끗한 복사본에서 fmt·validate(root, smoke, 레지스트리 provider)·tflint·trivy 모두 exit 0, gitleaks 컨테이너(safe.directory) 전체 이력 no leaks, ruff 통과. PC tflint·validate는 메모리 부족(paging file)으로 실패, pytest는 Docker Desktop 일시정지로 DB를 못 띄워 이번엔 미실행(앱 코드 변경 없음, 같은 날 27 passed) → GitHub Actions 결과로 확인
 - 확인한 방법: (사람이 작성)
 - AI가 틀린 부분: (사람이 작성, 없으면 "없음")
+
+### [2026-12-13] Phase 9 - 최종 README·리포트·증거 반영, S1 응답 노드 이름 메모
+- 맡긴 일: docs/README.new.md로 루트 README.md 교체(README.new.md 삭제), static-analysis.md CI 캡처 TBD 채우기, evidence/·docs/REPORT.md·REPORT.pdf·docs/diagrams/ 커밋, S1 timeline 3개에 NODE_NAME 메모 추가
+- AI가 만든 것: README.md(README.new.md 내용 그대로), scenarios/S1/{1210-221527-direct-drop,1210-225034-lb-drop,1212-215059-lb-drop}/timeline.md 맨 아래 메모, 이 항목
+- 함께 커밋한 사람 작성분: docs/REPORT.md·REPORT.pdf, docs/diagrams/ 4종, evidence/ 전체, docs/PLAN.md(최종 상태 표, Phase 3~9 체크), docs/SCOPE.md·db-failover.md·measure.md(측정값 위치를 REPORT로 안내), docs/static-analysis.md(CI 캡처 `evidence/03-static/ci-actions-run1.png`, 이미 채워져 있어 그대로 둠)
+- 사람 실수: hb-app-2.env NODE_NAME=app-1 (S1 기록의 응답 노드 이름만 영향)
+- 실행한 검증: S1 CSV 3개의 served_by에 app-2가 한 번도 없음(app-1·app-3·빈칸만) → 메모와 일치. 중단 시간은 probe의 code·epoch로만 계산(scripts/s1.ps1)하고 대사는 건수 비교라 이름 오류와 무관함을 코드로 확인. gitleaks(스테이징) 결과는 커밋 전 실행. 이미지·PDF 안의 글자는 gitleaks가 검사하지 못함
+- 확인한 방법: (사람이 작성)
+- AI가 틀린 부분: (사람이 작성, 없으면 "없음")

@@ -1,5 +1,16 @@
 # PLAN.md — 결제 웹훅 수신·정산 서버 "HookBook(가칭)" 구현 명세
 
+> **최종 상태 (2026-12-13).** 이 문서는 11/22에 쓴 초기 명세이고, 진행 중에 바뀐 점은 아래와 같다. 최종 구성과 측정값은 `docs/REPORT.md`에 있다. 본문의 `【확인 필요】`·`TBD` 표시는 작성 당시 상태로 남겨 두었다.
+>
+> | 초기 명세 | 실제 구현 | 이유 |
+> |---|---|---|
+> | OpenStack provider | CloudStack provider 0.7.0 | Solid Cloud가 CloudStack 기반 |
+> | VIP + keepalived | 가상 라우터 LB 규칙 (`entry_mode = "lb"`) | Terraform 자원 하나로 진입점 이중화 (REPORT 3.6, 8.1) |
+> | pgBackRest | `pg_dump` 5분 주기 백업 | 구성 단순화, 특정 시점 복구는 포기 (REPORT 3.6) |
+> | app 2대 | app 3대 (`app_count`) | 12/12 재생성 때 확장 |
+> | cloud-init에서 apt 설치 | Docker 저장소만 사용, 이미지는 PC에서 반입 | 학교 방화벽 허용 목록 |
+> | `scripts/deploy-app.ps1`, `scripts/package.ps1` | `scripts/deploy.ps1`, zip은 `git archive` | |
+
 > 인프라 설계 및 구축 · 2026학년도 2학기 · 최종 과제 (개인)
 > 이 문서는 Claude Code가 단계별로 구현할 수 있도록 쓴 명세입니다. 작업 규칙은 루트의 `CLAUDE.md`를 따릅니다.
 
@@ -571,42 +582,42 @@ k6는 bastion에서 실행합니다 (Mock PG 구역 = 웹훅 허용 대역). 스
 - **사람이 할 일**: 화면 확인, 캡처
 
 #### Phase 3. Terraform + 정적 분석 + 정책 + CI
-- [ ] 6장 전체, `terraform.tfvars.example`
-- [ ] `docs/static-analysis.md`, `terraform/policy/` + 위반 예시
-- [ ] `.github/workflows/ci.yml`
+- [x] 6장 전체, `terraform.tfvars.example`
+- [x] `docs/static-analysis.md`, `terraform/policy/` + 위반 예시
+- [x] `.github/workflows/ci.yml` (12/12)
 - **완료 조건**: fmt·validate·tflint·trivy·conftest 통과(또는 미조치 사유 기록), CI 녹색
 - **사람이 할 일**: 【확인 필요】 항목 채우기(이미지, flavor, 외부망, VPN 대역), VPN 연결 → `terraform plan` → 확인 → `apply`, `bootstrap_egress_open=false`로 바꿔서 다시 apply
 
 ### 2주차 (11/30~12/6)
 
 #### Phase 4. 서버 설정과 배포
-- [ ] 7장 전체, `scripts/deploy-app.ps1`
+- [x] 7장 전체 (스크립트 이름은 `scripts/deploy.ps1`)
 - **완료 조건**: VIP의 `/readyz` 정상, 쇼핑몰 결제 → VM 환경에서 반영, Grafana에 전 노드 지표, 복제 상태 정상
 - **사람이 할 일**: 스크립트 실행, 인증서 생성, 캡처
 
 #### Phase 5. 부하 테스트와 병목 개선 (M1~M3)
-- [ ] `tests/k6/webhook-load.js`, Grafana 부하 패널
+- [x] `tests/k6/webhook-load.js`, Grafana 부하 패널
 - **완료 조건**: 개선 전후 결과 JSON과 캡처가 `evidence/04-load/`에 있음
 - **사람이 할 일**: k6 실행, 병목 판단, 수치 기록
 
 #### Phase 6. 페일오버·SLO·백업 (M4~M9)
-- [ ] 측정 절차서 `docs/measure.md` (명령, 순서, 기록할 칸)
+- [x] 측정 절차서 `docs/measure.md` (명령, 순서, 기록할 칸)
 - **완료 조건**: M4~M9 수치와 캡처가 모두 있음
 - **사람이 할 일**: 장애 주입, 측정, `destroy` → `apply` 재현
 
 ### 3주차 (12/7~12/13)
 
 #### Phase 7. 시나리오 S1
-- [ ] 개선 전 설정으로 재현 → 개선 → 재측정, `scenarios/S1/` 문서
+- [x] 개선 전 설정으로 재현 → 개선 → 재측정, `scenarios/S1/` 문서
 - **사람이 할 일**: 재현, 타임라인 기록 (Claude는 기록을 바탕으로 포스트모템 초안만)
 
 #### Phase 8. 시나리오 S4
-- [ ] 더미 비콘 스크립트, egress-watch, `/api/forge`, 정산 보정 SQL, `scenarios/S4/` 문서
+- [x] `/api/forge`, 정산 보정 SQL, `scenarios/S4/` 문서 (더미 비콘·egress-watch는 하지 않고 외부 통신 차단 확인으로 대신, REPORT 8.2)
 - **사람이 할 일**: 연습 저장소에서 재현, 키 교체, Terraform 변경 apply, 기록
 
 #### Phase 9. 리포트와 제출
-- [ ] `docs/REPORT.md` (13장 목차), 도식 4종, README 주요 수치
-- [ ] `scripts/package.ps1`: 제외 목록(`.terraform/`, `*.tfstate*`, 실제 tfvars, `.env`, 키 파일, `node_modules/`) 적용해서 `학번_이름_최종과제.zip` 생성
+- [x] `docs/REPORT.md`, 도식 4종(`docs/diagrams/`), README 주요 수치
+- [x] zip 생성은 `scripts/package.ps1` 대신 `git archive`로 (git이 관리하는 파일만 들어가 아래 제외 목록이 자동 적용). 제외 목록(`.terraform/`, `*.tfstate*`, 실제 tfvars, `.env`, 키 파일, `node_modules/`) 적용해서 `학번_이름_최종과제.zip` 생성
 - **완료 조건**: zip 안에서 gitleaks 통과, PDF와 MD 내용 일치, 모든 `TBD`가 채워짐
 - **사람이 할 일**: 수치 확인, PDF 변환, 시연 영상 녹화(5.4), LMS 제출, 자원 `destroy`
 

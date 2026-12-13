@@ -1,7 +1,7 @@
 # 측정 절차 (Phase 6 측정 + S1) — 12/10
 
 지금 상태: **Primary = db-2 (10.10.3.12)**, 복제본 = db-1. 그래서 모든 재배포 명령에 `-PrimaryDb 10.10.3.12`를 붙입니다.
-모든 수치는 사람이 측정한 값만 적습니다. 아직 없는 값은 `TBD(측정 필요)`.
+모든 수치는 사람이 측정한 값만 적습니다. 이 문서는 측정 전에 쓴 절차서이고, **결과는 `docs/REPORT.md` 7장·8.1과 `evidence/04-load/`, `scenarios/S1/`에 정리했습니다** (아래 결과 표 칸은 그쪽을 가리킵니다).
 
 ## 0. 만든 것
 
@@ -77,8 +77,8 @@ New-Item -ItemType Directory -Force evidence\04-load | Out-Null; scp "hb-bastion
 
 | 모드 | 목표 RPS | 실제 RPS | p95(ms) | 1차 실패율 | 처리 지연 최대(초) |
 |---|---|---|---|---|---|
-| sync (전) | 10 / 50 / 100 / 150 | TBD(측정 필요) | TBD(측정 필요) | TBD(측정 필요) | TBD(측정 필요) |
-| async (후) | 10 / 50 / 100 / 150 | TBD(측정 필요) | TBD(측정 필요) | TBD(측정 필요) | TBD(측정 필요) |
+| sync (전) | 10 / 50 / 100 / 150 | REPORT 7.2 | REPORT 7.2 | REPORT 7.2 | - |
+| sync·async 스트레스 | 150 / 250 / 350 / 450 | REPORT 7.2 | REPORT 7.2 | REPORT 7.2 | REPORT 7.2 |
 
 ## 3. 복제 비교 (M6): 비동기 vs 동기
 
@@ -104,8 +104,8 @@ ssh hb-db-2 bash /srv/hookbook/sync-mode.sh async     # 끝나면 반드시 비�
 
 | 복제 | 목표 RPS | 실제 RPS | p95(ms) | 1차 실패율 | 복제 지연 최대 |
 |---|---|---|---|---|---|
-| async | 30 / 100 | TBD(측정 필요) | TBD(측정 필요) | TBD(측정 필요) | TBD(측정 필요) |
-| sync | 30 / 100 | TBD(측정 필요) | TBD(측정 필요) | TBD(측정 필요) | TBD(측정 필요) |
+| async | 150 / 300 (실제 측정 조건) | REPORT 7.4 | REPORT 7.4 | REPORT 7.4 | - |
+| sync | 150 / 300 (실제 측정 조건) | REPORT 7.4 | REPORT 7.4 | REPORT 7.4 | - |
 
 ## 4. S1 진입점 장애 (app-1 다운)
 
@@ -159,8 +159,8 @@ cd /srv/hookbook && docker compose logs --since 2m haproxy | tail -5
 
 | 방식 | 장애 | 중단 시간 (첫 실패 → 다시 성공) | 장애 중 성공률 | 헬스체크 판단 |
 |---|---|---|---|---|
-| direct (전) | drop 90초 | TBD(측정 필요) | TBD(측정 필요) | - |
-| lb (후) | drop 90초 | TBD(측정 필요) | TBD(측정 필요) | TBD(측정 필요) |
+| direct (전) | drop 90초 | 94.2초 | REPORT 8.1 | - |
+| lb (후) | drop 90초 | 4.0초 (12/12 재측정 6.0초) | REPORT 8.1 | REPORT 8.1 |
 
 ## 5. SLO와 알림 (Prometheus Alerts 화면)
 

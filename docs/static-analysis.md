@@ -77,4 +77,4 @@ foreach ($d in "ssh-world", "db-external", "vm-no-tags") { "== $d"; docker run -
 
 - 도구는 PC와 같은 버전의 공식 컨테이너 이미지를 씁니다 (THIRD_PARTY.md).
 - provider는 레지스트리의 원본 0.7.0입니다. 로컬 패치(`terraform/provider-patch/`)는 LB Read 실행 때만 필요하고, validate는 스키마만 쓰므로 원본으로 충분합니다.
-- 결과 캡처: TBD(Actions 화면, 사람이 캡처)
+- 결과 캡처: `evidence/03-static/ci-actions-run1.png` (첫 실행, 세 job 모두 통과)

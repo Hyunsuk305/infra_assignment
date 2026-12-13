@@ -26,10 +26,10 @@
 ## 2. 인프라 (Terraform)
 
 ### 2.1 VM
-| VM | 역할 | 사양 【확인 필요】 |
+| VM | 역할 | 사양 |
 |---|---|---|
 | bastion | SSH 관문, Mock PG, k6, Prometheus·Grafana, 백업 저장소(볼륨) | 2 vCPU / 4GB |
-| app-1, app-2 | HAProxy + api + worker (Docker Compose) | 2 vCPU / 2~4GB |
+| app-1, app-2 (12/12에 app-3 추가) | HAProxy + api + worker (Docker Compose) | 계획 2 vCPU / 2~4GB → 실제 Small (1 vCPU / 2GB) |
 | db-1 | PostgreSQL 17 (`postgres:17` 컨테이너, 2.4), 데이터 볼륨. 처음 Primary (10.10.3.11) | 2 vCPU / 4GB |
 | db-2 | db-1과 같음. 스트리밍 복제본 (10.10.3.12), 12/9 추가 | 2 vCPU / 4GB |
 
