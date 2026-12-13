@@ -10,6 +10,8 @@
 
 **조치하지 않은 경고: 없음.**
 
+결과 캡처: `evidence/03-static/tflint-preset-all-before-after.png`(조치 전 1건 → 조치 후 0건), `evidence/03-static/tflint-trivy-first.png`(12/6 첫 실행, tflint 기본 규칙 0건·Trivy 0건)
+
 ### 캡처 명령 (PC, 저장소 루트)
 조치 전 (이 변경 직전 커밋을 임시 폴더에 꺼내, 같은 설정으로 모듈 두 개를 차례로 실행):
 ```powershell

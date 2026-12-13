@@ -192,7 +192,7 @@ VPC 하나(10.10.0.0/16)를 티어 세 개로 나누고, 티어마다 Network AC
 
 확장은 `app_count` 변수 하나로 한다. 2대에서 3대로 늘릴 때 plan에는 VM 1대 추가와 LB 멤버 변경만 나왔고, HAProxy 서버 목록과 수집 대상은 배포 스크립트가 맞춰 만든다.
 
-캐시는 쓰지 않았다. 웹훅은 모두 쓰기라 캐시할 읽기가 거의 없다.
+캐시는 쓰지 않았다. 웹훅은 모두 쓰기라 캐시할 읽기가 거의 없고, 부하 시험에서도 병목은 읽기가 아니라 정산 행 잠금이었다(7.2). 정산 조회는 관리자만 쓴다.
 
 ### 3.6 대안 비교와 트레이드오프
 
@@ -264,6 +264,7 @@ VM이 메타데이터를 못 받으면 `-replace`로 그 VM만 다시 만든다(
 | `storage.tf` | 데이터 디스크 3개 (bastion 백업, db-1·db-2 데이터) |
 | `cloud-init/*.tftpl` | Docker 설치(Docker 저장소만 사용), MTU 1450 고정 |
 | `variables.tf` | 변수와 검증 (`CHANGE_ME`, `0.0.0.0/0` 금지, 공개키만 받음) |
+| `outputs.tf` | 공인 IP, 내부 IP, `ssh_config` |
 | `terraform.tfvars.example` | 예시 값만 (실제 tfvars·tfstate는 커밋하지 않음) |
 | `policy/` | Conftest 정책과 위반 예시 (6.4) |
 
@@ -314,6 +315,10 @@ VM이 메타데이터를 못 받으면 `-replace`로 그 VM만 다시 만든다(
 
 destroy 완료부터 서비스 확인까지 약 42분이었고, 대부분은 메타데이터 문제를 푸는 시간이었다. apply 직후 콘솔에 `ubuntu login:`이 떠서 VM이 호스트 이름과 SSH 키를 받지 못한 것을 알았다. 새 가상 라우터가 준비되기 전에 VM이 부팅한 것으로 보고, 재부팅으로 안 풀려 `-replace`로 다시 만들었다(`docs/rebuild.md`).
 
+![destroy 완료, apply 완료, 마지막 plan No changes (12/12 재생성)](../evidence/02-terraform/14-rebuild-destroy-apply.png)
+
+그림 8. destroy 완료, apply 완료, 마지막 plan No changes (12/12 재생성)
+
 ### 5.5 Terraform으로 만들지 않은 것
 
 | 대상 | 방법 | 이유 |
@@ -330,19 +335,19 @@ destroy 완료부터 서비스 확인까지 약 42분이었고, 대부분은 메
 
 ![쇼핑몰 발송 현황 (VM 환경)](../evidence/02-terraform/09-service-working-1.png)
 
-그림 8. 쇼핑몰 발송 현황 (VM 환경)
+그림 9. 쇼핑몰 발송 현황 (VM 환경)
 
 ![관리자 화면: 결제가 processed로 반영됨](../evidence/02-terraform/09-service-working-2.png)
 
-그림 9. 관리자 화면: 결제가 processed로 반영됨
+그림 10. 관리자 화면: 결제가 processed로 반영됨
 
 ![Prometheus 수집 대상 모두 UP](../evidence/11-app/06-prometheus-targets-2.png)
 
-그림 10. Prometheus 수집 대상 모두 UP
+그림 11. Prometheus 수집 대상 모두 UP
 
 ![pytest 전부 통과](../evidence/11-app/01-pytest.png)
 
-그림 11. pytest 전부 통과
+그림 12. pytest 전부 통과
 
 ## 6. 보안·DevSecOps
 
@@ -358,11 +363,11 @@ destroy 완료부터 서비스 확인까지 약 42분이었고, 대부분은 메
 
 ![DB 역할과 테이블 권한 (\du, \dp)](../evidence/09-security/04-db-roles.png)
 
-그림 12. DB 역할과 테이블 권한 (`\du`, `\dp`)
+그림 13. DB 역할과 테이블 권한 (`\du`, `\dp`)
 
 ![관리자 접근 기록 admin_audit_log](../evidence/09-security/05-audit-log.png)
 
-그림 13. 관리자 접근 기록 `admin_audit_log`
+그림 14. 관리자 접근 기록 `admin_audit_log`
 
 ### 6.2 애플리케이션 보안
 
@@ -376,15 +381,15 @@ destroy 완료부터 서비스 확인까지 약 42분이었고, 대부분은 메
 
 ![위조 웹훅(잘못된 서명) 전송 → 401](../evidence/09-security/03-bad-signature-401-1.png)
 
-그림 14. 위조 웹훅(잘못된 서명) 전송 → 401
+그림 15. 위조 웹훅(잘못된 서명) 전송 → 401
 
 ![401 카운터가 올라가고 DB에는 저장되지 않음](../evidence/09-security/03-bad-signature-401-2.png)
 
-그림 15. 401 카운터가 올라가고 DB에는 저장되지 않음
+그림 16. 401 카운터가 올라가고 DB에는 저장되지 않음
 
 ![틀린 관리자 키 → 401](../evidence/09-security/03-bad-signature-401-3.png)
 
-그림 16. 틀린 관리자 키 → 401
+그림 17. 틀린 관리자 키 → 401
 
 ### 6.3 Terraform 정적 분석과 조치
 
@@ -398,6 +403,10 @@ tflint와 Trivy 첫 실행은 둘 다 0건이었다. Trivy 규칙은 상용 클�
 
 조치하지 않은 경고는 없다(`docs/static-analysis.md`).
 
+![tflint·Trivy 첫 실행과 tflint preset all 조치 전후](../evidence/03-static/static-analysis-tflint-trivy.png)
+
+그림 18. tflint·Trivy 첫 실행과 tflint preset all 조치 전후
+
 정적 분석과 plan으로 못 잡은 문제도 있었다. 외부 출구 규칙을 지운 뒤에도 app-1에서 `curl https://download.docker.com`이 200이었다. 이 CloudStack은 규칙에 안 걸린 egress를 막지 않아서, 티어마다 ACL 맨 끝에 `0.0.0.0/0` deny를 넣었다.
 
 | 확인 | 수정 전 | 수정 후 |
@@ -408,11 +417,11 @@ tflint와 Trivy 첫 실행은 둘 다 0건이었다. Trivy 규칙은 상용 클�
 
 ![출구 규칙을 지운 뒤에도 외부로 200](../evidence/09-security/13-egress-open-before-1.png)
 
-그림 17. 출구 규칙을 지운 뒤에도 외부로 200
+그림 19. 출구 규칙을 지운 뒤에도 외부로 200
 
 ![deny 규칙 추가 후: 외부 차단, 내부 ping·SSH 정상](../evidence/09-security/14-egress-closed-after-1.png)
 
-그림 18. deny 규칙 추가 후: 외부 차단, 내부 ping·SSH 정상
+그림 20. deny 규칙 추가 후: 외부 차단, 내부 ping·SSH 정상
 
 그 뒤로는 ACL을 바꾸면 curl로 직접 확인했다.
 
@@ -448,7 +457,7 @@ tflint와 Trivy 첫 실행은 둘 다 0건이었다. Trivy 규칙은 상용 클�
 
 ![GitHub Actions 첫 실행: terraform, python, gitleaks 모두 통과](../evidence/03-static/ci-actions-run1.png)
 
-그림 19. GitHub Actions 첫 실행: terraform, python, gitleaks 모두 통과
+그림 21. GitHub Actions 첫 실행: terraform, python, gitleaks 모두 통과
 
 ### 6.6 시크릿 관리
 
@@ -463,7 +472,7 @@ tflint와 Trivy 첫 실행은 둘 다 0건이었다. Trivy 규칙은 상용 클�
 
 ![gitleaks: no leaks found](../evidence/09-security/09-gitleaks-pass.png)
 
-그림 20. gitleaks: no leaks found
+그림 22. gitleaks: no leaks found
 
 ### 6.7 라이선스
 
@@ -508,23 +517,23 @@ tflint와 Trivy 첫 실행은 둘 다 0건이었다. Trivy 규칙은 상용 클�
 
 ![개선 전(sync) 스트레스 시험 k6 결과](../evidence/04-load/01-before-k6-2.png)
 
-그림 21. 개선 전(sync) 스트레스 시험 k6 결과
+그림 23. 개선 전(sync) 스트레스 시험 k6 결과
 
 ![병목 구간 응답 p95 (21:46~21:49)](../evidence/04-load/03-bottleneck-1.png)
 
-그림 22. 병목 구간 응답 p95 (21:46~21:49)
+그림 24. 병목 구간 응답 p95 (21:46~21:49)
 
 ![같은 구간 DB 잠금 대기 세션 21~22개](../evidence/04-load/03-bottleneck-2.png)
 
-그림 23. 같은 구간 DB 잠금 대기 세션 21~22개
+그림 25. 같은 구간 DB 잠금 대기 세션 21~22개
 
 ![개선 후(async) 같은 조건 k6 결과](../evidence/04-load/04-after-k6-1.png)
 
-그림 24. 개선 후(async) 같은 조건 k6 결과
+그림 26. 개선 후(async) 같은 조건 k6 결과
 
 ![개선 후 Grafana (아래쪽 패널)](../evidence/04-load/05-after-grafana-2.png)
 
-그림 25. 개선 후 Grafana (아래쪽 패널)
+그림 27. 개선 후 Grafana (아래쪽 패널)
 
 ### 7.3 장애 주입과 페일오버
 
@@ -539,11 +548,11 @@ tflint와 Trivy 첫 실행은 둘 다 0건이었다. Trivy 규칙은 상용 클�
 
 ![DB 페일오버 스크립트 출력: 쓰기 재개 3.15초, /readyz 7.79초](../evidence/05-failover/04-db-promote-1.png)
 
-그림 26. DB 페일오버 스크립트 출력: 쓰기 재개 3.15초, /readyz 7.79초
+그림 28. DB 페일오버 스크립트 출력: 쓰기 재개 3.15초, /readyz 7.79초
 
 ![페일오버 후 대사: 3,000건 유실 0, 중복 0](../evidence/05-failover/05-reconcile.png)
 
-그림 27. 페일오버 후 대사: 3,000건 유실 0, 중복 0
+그림 29. 페일오버 후 대사: 3,000건 유실 0, 중복 0
 
 ### 7.4 복제 모드 비교 (비동기 vs 동기)
 
@@ -557,11 +566,11 @@ tflint와 Trivy 첫 실행은 둘 다 0건이었다. Trivy 규칙은 상용 클�
 
 ![동기 복제 k6 결과](../evidence/05-failover/06-sync-compare-1.png)
 
-그림 28. 동기 복제 k6 결과
+그림 30. 동기 복제 k6 결과
 
 ![비동기 복제 k6 결과 (같은 조건)](../evidence/05-failover/06-sync-compare-2.png)
 
-그림 29. 비동기 복제 k6 결과 (같은 조건)
+그림 31. 비동기 복제 k6 결과 (같은 조건)
 
 ### 7.5 백업·복구와 RPO·RTO
 
@@ -579,7 +588,7 @@ tflint와 Trivy 첫 실행은 둘 다 0건이었다. Trivy 규칙은 상용 클�
 
 ![백업·복구 2차 (35만 건): 13.49초, 행 수 일치](../evidence/06-backup/03-restore-2.png)
 
-그림 30. 백업·복구 2차 (35만 건): 13.49초, 행 수 일치
+그림 32. 백업·복구 2차 (35만 건): 13.49초, 행 수 일치
 
 ### 7.6 SLI·SLO 달성 여부
 
@@ -598,7 +607,7 @@ tflint와 Trivy 첫 실행은 둘 다 0건이었다. Trivy 규칙은 상용 클�
 
 ![알림 규칙 10개, 평상시 Inactive](../evidence/07-slo/03-alerts.png)
 
-그림 31. 알림 규칙 10개, 평상시 Inactive
+그림 33. 알림 규칙 10개, 평상시 Inactive
 
 ## 8. 시나리오 대응
 
@@ -625,15 +634,15 @@ S1 장애와 S4 보안 사고를 골랐다. 원본 기록은 `scenarios/S1/`, `s
 
 ![개선 전(direct) s1.ps1 출력: 중단 94.2초](../evidence/08-scenario/S1-02-before-errors-1.png)
 
-그림 32. 개선 전(direct) s1.ps1 출력: 중단 94.2초
+그림 34. 개선 전(direct) s1.ps1 출력: 중단 94.2초
 
 ![개선 전 Grafana: 장애 동안 app-1·app-2 모두 수신 0](../evidence/08-scenario/S1-02-before-errors-2.png)
 
-그림 33. 개선 전 Grafana: 장애 동안 app-1·app-2 모두 수신 0
+그림 35. 개선 전 Grafana: 장애 동안 app-1·app-2 모두 수신 0
 
 ![AppInstanceDown 알림 기록 (그래프 시각은 UTC)](../evidence/08-scenario/S1-02-before-errors-3.png)
 
-그림 34. AppInstanceDown 알림 기록 (그래프 시각은 UTC)
+그림 36. AppInstanceDown 알림 기록 (그래프 시각은 UTC)
 
 #### 조치와 설계 변경
 
@@ -654,19 +663,19 @@ S1 장애와 S4 보안 사고를 골랐다. 원본 기록은 `scenarios/S1/`, `s
 | 대사 (Mock PG, 재시도 최대 20회) | 안 함 | 안 함 | 360건 중 missing 0, duplicate 0, 재시도 7건, 정산 불일치 0 |
 | k6 배경 부하 (재시도 3회) | - | 포기 50건 | 5,677건 중 저장 5,645, 포기 32건 |
 
-20번까지 다시 보내는 Mock PG는 한 건도 잃지 않았고, 3번 만에 포기하는 k6는 32건을 잃었다. 이 서비스가 PG 재시도에 기대고 있다는 뜻이다. 12/12 중단이 더 길었던 원인은 두 번 측정으로는 확정하지 못했다. 기록의 응답 노드 이름(`served_by`)은 app-2의 `NODE_NAME`을 app-1로 잘못 넣어 app-2가 app-1로 찍혔다. 이름만 틀린 것이라 중단 시간과 대사 결과에는 영향이 없다.
+20번까지 다시 보내는 Mock PG는 한 건도 잃지 않았고, 3번 만에 포기하는 k6는 32건을 잃었다. 이 서비스가 PG 재시도에 기대고 있다는 뜻이다. 12/12 중단이 더 길었던 원인은 두 번 측정으로는 확정하지 못했다. 기록의 응답 노드 이름(served_by)은 app-2의 NODE_NAME을 app-1로 잘못 넣어 app-2가 app-1로 찍혔다. 이름만 틀린 것이라 중단 시간과 대사 결과에는 영향이 없다.
 
 ![개선 후(lb) s1.ps1 출력: 중단 4.0초 (12/10)](../evidence/08-scenario/S1-05-after-alert-promote-1.png)
 
-그림 35. 개선 후(lb) s1.ps1 출력: 중단 4.0초 (12/10)
+그림 37. 개선 후(lb) s1.ps1 출력: 중단 4.0초 (12/10)
 
 ![개선 후 Grafana: app-1이 멈춘 동안 app-2가 받음](../evidence/08-scenario/S1-05-after-alert-promote-2.png)
 
-그림 36. 개선 후 Grafana: app-1이 멈춘 동안 app-2가 받음
+그림 38. 개선 후 Grafana: app-1이 멈춘 동안 app-2가 받음
 
 ![최종 구성 재측정 (12/12): Mock PG 360/360 전달, 최종 실패 0](../evidence/08-scenario/S1-07-remeasure-lb.png)
 
-그림 37. 최종 구성 재측정 (12/12): Mock PG 360/360 전달, 최종 실패 0
+그림 39. 최종 구성 재측정 (12/12): Mock PG 360/360 전달, 최종 실패 0
 
 #### 포스트모템
 
@@ -731,31 +740,31 @@ S1 장애와 S4 보안 사고를 골랐다. 원본 기록은 `scenarios/S1/`, `s
 
 ![유출 커밋 1초 뒤 gitleaks 탐지](../evidence/08-scenario/S4-01-gitleaks.png)
 
-그림 38. 유출 커밋 1초 뒤 gitleaks 탐지
+그림 40. 유출 커밋 1초 뒤 gitleaks 탐지
 
 ![개선 전 공격: 위조 25건 모두 정산 반영, 알림 없음](../evidence/08-scenario/S4-02-attack-before.png)
 
-그림 39. 개선 전 공격: 위조 25건 모두 정산 반영, 알림 없음
+그림 41. 개선 전 공격: 위조 25건 모두 정산 반영, 알림 없음
 
 ![키 교체 집계(636건, 최종 실패 0)와 교체 뒤 공격(모두 401)](../evidence/08-scenario/S4-09-10-rotate-and-rotated-attack.png)
 
-그림 40. 키 교체 집계(636건, 최종 실패 0)와 교체 뒤 공격(모두 401)
+그림 42. 키 교체 집계(636건, 최종 실패 0)와 교체 뒤 공격(모두 401)
 
 ![출발지 제한 plan: cidrlist 변경으로 LB 규칙 교체 (1 add, 1 destroy)](../evidence/08-scenario/S4-11-plan.png)
 
-그림 41. 출발지 제한 plan: cidrlist 변경으로 LB 규칙 교체 (1 add, 1 destroy)
+그림 43. 출발지 제한 plan: cidrlist 변경으로 LB 규칙 교체 (1 add, 1 destroy)
 
 ![apply: LB 삭제 3초, 생성 3초](../evidence/08-scenario/S4-11b-apply.png)
 
-그림 42. apply: LB 삭제 3초, 생성 3초
+그림 44. apply: LB 삭제 3초, 생성 3초
 
 ![출발지 제한 뒤 공격: PC 위조는 연결 실패](../evidence/08-scenario/S4-13-restricted-attack.png)
 
-그림 43. 출발지 제한 뒤 공격: PC 위조는 연결 실패
+그림 45. 출발지 제한 뒤 공격: PC 위조는 연결 실패
 
 ![제한 뒤 정상 경로 k6: 899건, 실패 0](../evidence/08-scenario/S4-12-k6-after-restrict.png)
 
-그림 44. 제한 뒤 정상 경로 k6: 899건, 실패 0
+그림 46. 제한 뒤 정상 경로 k6: 899건, 실패 0
 
 측정하면서 문제 세 가지를 더 찾았다.
 
@@ -767,19 +776,19 @@ S1 장애와 S4 보안 사고를 골랐다. 원본 기록은 `scenarios/S1/`, `s
 
 ![재배포 직후 /metrics에 0으로 미리 만든 카운터](../evidence/08-scenario/S4-16-metrics-zero.png)
 
-그림 45. 재배포 직후 /metrics에 0으로 미리 만든 카운터
+그림 47. 재배포 직후 /metrics에 0으로 미리 만든 카운터
 
 ![재배포 직후 공격에도 2초 뒤 알림](../evidence/08-scenario/S4-17-redeploy-attack.png)
 
-그림 46. 재배포 직후 공격에도 2초 뒤 알림
+그림 48. 재배포 직후 공격에도 2초 뒤 알림
 
 ![SLI 수정 전: 공격 4xx 때문에 ErrorBudgetFastBurn firing](../evidence/08-scenario/S4-20-errorbudget-firing.png)
 
-그림 47. SLI 수정 전: 공격 4xx 때문에 ErrorBudgetFastBurn firing
+그림 49. SLI 수정 전: 공격 4xx 때문에 ErrorBudgetFastBurn firing
 
 ![SLI 수정 후 알림 10개 모두 Inactive](../evidence/08-scenario/S4-21-alerts-inactive.png)
 
-그림 48. SLI 수정 후 알림 10개 모두 Inactive
+그림 50. SLI 수정 후 알림 10개 모두 Inactive
 
 #### 조치와 설계 변경 (커밋 67d4312)
 
@@ -843,11 +852,11 @@ S1 장애와 S4 보안 사고를 골랐다. 원본 기록은 `scenarios/S1/`, `s
 
 ![수정 전 버전으로 재현: 재시도 9번째인데 계속 retrying](../evidence/10-ai/01-retry-bug-before-repro-4.png)
 
-그림 49. 수정 전 버전으로 재현: 재시도 9번째인데 계속 retrying
+그림 51. 수정 전 버전으로 재현: 재시도 9번째인데 계속 retrying
 
 ![수정 후 같은 시험: 500건 전달, 대사 missing 0](../evidence/10-ai/02-retry-bug-after-2.png)
 
-그림 50. 수정 후 같은 시험: 500건 전달, 대사 missing 0
+그림 52. 수정 후 같은 시험: 500건 전달, 대사 missing 0
 
 #### 사례 2. 장애를 넣는 명령이 조용히 실패했는데 시험이 성공으로 보임
 
@@ -925,37 +934,29 @@ gp3와 ALB는 서울 단가를 찾지 못해 요금 페이지의 예시 단가�
 
 본문에 넣지 않은 캡처를 주제별로 묶었다. 각 그림 안의 번호와 제목이 원래 캡처 하나다. 원본은 저장소 `evidence/`에 있고, 사용자 이름·공인 IP·자원 id는 가렸다.
 
-![로컬 검증: 대사와 재시도](../evidence/99-appendix/B1-local.png)
+![로컬 검증(대사·재시도), ruff, 관리자 화면, 수집 대상](../evidence/99-appendix/B1-local-app.png)
 
-그림 51. 로컬 검증: 대사와 재시도
-
-![앱 정적 검사, 관리자 화면, 수집 대상](../evidence/99-appendix/B2-app.png)
-
-그림 52. 앱 정적 검사, 관리자 화면, 수집 대상
+그림 53. 로컬 검증(대사·재시도), ruff, 관리자 화면, 수집 대상
 
 ![출구 규칙을 지운 뒤 ACL 화면과 deny 추가 후 확인 (6.3)](../evidence/99-appendix/B3-egress.png)
 
-그림 53. 출구 규칙을 지운 뒤 ACL 화면과 deny 추가 후 확인 (6.3)
+그림 54. 출구 규칙을 지운 뒤 ACL 화면과 deny 추가 후 확인 (6.3)
 
 ![개선 전(sync) 기본 시험 k6 결과와 Grafana (7.2)](../evidence/99-appendix/B4-load-before.png)
 
-그림 54. 개선 전(sync) 기본 시험 k6 결과와 Grafana (7.2)
+그림 55. 개선 전(sync) 기본 시험 k6 결과와 Grafana (7.2)
 
 ![스트레스 시험 Grafana와 부하 발생기 상태 (7.2)](../evidence/99-appendix/B5-load-stress.png)
 
-그림 55. 스트레스 시험 Grafana와 부하 발생기 상태 (7.2)
+그림 56. 스트레스 시험 Grafana와 부하 발생기 상태 (7.2)
 
 ![DB 페일오버 구간, db-1 복제본 복귀, 백업·복구 1차 (7.3, 7.5)](../evidence/99-appendix/B6-db.png)
 
-그림 56. DB 페일오버 구간, db-1 복제본 복귀, 백업·복구 1차 (7.3, 7.5)
+그림 57. DB 페일오버 구간, db-1 복제본 복귀, 백업·복구 1차 (7.3, 7.5)
 
-![S1 알림과 LB 전환 직후 403 대사 (8.1)](../evidence/99-appendix/B7-s1.png)
+![S1 알림과 LB 전환 직후 403 대사, S4 apply 뒤 plan과 k6 오탐 (8.1, 8.2)](../evidence/99-appendix/B7-s1-s4.png)
 
-그림 57. S1 알림과 LB 전환 직후 403 대사 (8.1)
-
-![S4 apply 뒤 plan, k6 오탐 (8.2)](../evidence/99-appendix/B8-s4.png)
-
-그림 58. S4 apply 뒤 plan, k6 오탐 (8.2)
+그림 58. S1 알림과 LB 전환 직후 403 대사, S4 apply 뒤 plan과 k6 오탐 (8.1, 8.2)
 
 ![AI 사례: 재시도 버그 재현과 수정 (9.3)](../evidence/99-appendix/B9-ai-retry.png)
 
