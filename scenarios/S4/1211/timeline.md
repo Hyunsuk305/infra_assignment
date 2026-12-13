@@ -4,7 +4,7 @@
 
 | 시각 | 단계 | 내용 |
 |---|---|---|
-| 19:59:27 | leak | 연습 저장소(C:\Users\thdgu\AppData\Local\Temp\hb-s4-practice)에 DUMMY-LEAK- 웹훅 키 커밋 (유출) |
+| 19:59:27 | leak | 연습 저장소(%TEMP%\hb-s4-practice)에 DUMMY-LEAK- 웹훅 키 커밋 (유출) |
 | 19:59:28 | leak | gitleaks 탐지 1건: generic-api-key mockpg.env:2 (보고서 gitleaks-practice.json, 값은 가림) |
 | 19:59:34 | before | 개선 전 구성 배포 시작: 키 k1(유출된 키) 하나, VERIFY_WITH_PG=false |
 | 20:00:30 | before | 개선 전 구성 배포 완료 (Terraform entry_lb_restrict_source=false 상태여야 함) |

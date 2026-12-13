@@ -1,6 +1,6 @@
 # THIRD_PARTY.md — 사용한 오픈소스
 
-버전은 **실제 설치한 것**으로 채웁니다. 아직 설치하지 않은 항목은 `TBD`로 둡니다.
+버전은 **실제 설치한 것**으로 채웁니다.
 
 | 이름 | 버전 | 라이선스 | 출처 | 사용 방식 |
 |---|---|---|---|---|
@@ -38,12 +38,12 @@ PC에서 `docker pull` → `docker save` → VM에서 `docker load`로만 반입
 
 | 이미지 | 버전(태그) | 라이선스 (안의 소프트웨어) | 이미지 출처 | 소스 | 들어가는 VM |
 |---|---|---|---|---|---|
-| `postgres` | 17.12 | PostgreSQL License | https://hub.docker.com/_/postgres | https://www.postgresql.org | db-1, bastion(pg_dump·pg_restore용) |
-| `haproxy` | 3.4.9 | GPL-2.0 | https://hub.docker.com/_/haproxy | https://www.haproxy.org | app-1, app-2 |
+| `postgres` | 17.12 | PostgreSQL License | https://hub.docker.com/_/postgres | https://www.postgresql.org | db-1, db-2, bastion(pg_dump·pg_restore용) |
+| `haproxy` | 3.4.9 | GPL-2.0 | https://hub.docker.com/_/haproxy | https://www.haproxy.org | app-1~3 |
 | `prom/prometheus` | v3.16.0 | Apache-2.0 | https://hub.docker.com/r/prom/prometheus | https://github.com/prometheus/prometheus | bastion |
 | `grafana/grafana` | 13.3.2 | AGPL-3.0 | https://hub.docker.com/r/grafana/grafana | https://github.com/grafana/grafana | bastion |
 | `grafana/k6` | 1.8.3 | AGPL-3.0 | https://hub.docker.com/r/grafana/k6 | https://github.com/grafana/k6 | bastion |
-| `prom/node-exporter` | v1.13.1 | Apache-2.0 | https://hub.docker.com/r/prom/node-exporter | https://github.com/prometheus/node_exporter | bastion, app-1, app-2, db-1 |
+| `prom/node-exporter` | v1.13.1 | Apache-2.0 | https://hub.docker.com/r/prom/node-exporter | https://github.com/prometheus/node_exporter | bastion, app-1~3, db-1, db-2 |
 | `prometheuscommunity/postgres-exporter` | v0.21.1 | Apache-2.0 | https://hub.docker.com/r/prometheuscommunity/postgres-exporter | https://github.com/prometheus-community/postgres_exporter | bastion (DB 연결 수·잠금 대기·복제 지표, 12/10 추가) |
 
 GPL·AGPL 이미지(HAProxy, Grafana, k6)는 수정 없이 실행만 하고, 수정본을 배포하지 않으므로 소스 공개 의무가 생기지 않는 사용 방식입니다.

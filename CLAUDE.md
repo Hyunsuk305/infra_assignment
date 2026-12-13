@@ -49,7 +49,7 @@
 | 영역 | 명령 |
 |---|---|
 | Terraform | `terraform fmt -recursive -check` → `terraform validate` → `tflint` → `trivy config terraform/` |
-| 정책 | `conftest test --parser hcl2 -p terraform/policy terraform/` |
+| 정책 | `conftest test --parser hcl2 --combine -p terraform/policy terraform/*.tf` |
 | 앱 | `ruff check app/` → `pytest -q` |
 | 커밋 전 | `gitleaks detect --no-banner` (또는 `gitleaks git`) |
 
