@@ -275,7 +275,7 @@
 - 확인한 방법: 리포트 9.2의 방법으로 확인
 - AI가 틀린 부분: 본문 참고
 
-### [2026-12-09] 사례 6 - pg_hba 추가 명령의 grep이 AI가 써 둔 주석 줄에 걸려 건너뜀
+### [2026-12-09] 사례 5 - pg_hba 추가 명령의 grep이 AI가 써 둔 주석 줄에 걸려 건너뜀
 - 증상: 페일오버 뒤 db-1을 db-2의 복제본으로 되살리는 첫 시도에서 pg_basebackup이 `no pg_hba.conf entry`로 실패
 - 원인: AI가 안내한 추가 명령 `grep -q '10.10.3.11/32' pg_hba.conf || echo '...' >> pg_hba.conf`에서, grep이 pg_hba.conf 14번 주석 줄("...db-2에 10.10.3.11/32 줄을 추가...")에 걸림 → "이미 있음"으로 판단해 실제 허용 줄을 추가하지 않음. 그 주석도 AI가 같은 날 직접 써 넣은 것. 안내에 `pg_hba_file_rules` 확인 단계가 있었지만 결과를 보기 전에 다음 단계로 넘어갈 수 있는 순서였음
 - 조치:
@@ -307,7 +307,7 @@
 - 확인한 방법: 리포트 9.2의 방법으로 확인
 - AI가 틀린 부분: 없음
 
-### [2026-12-10] Phase 6 보완 - 사례 7: bastion 재배포 뒤 SLO 규칙·대시보드가 안 보임 (파일 권한)
+### [2026-12-10] Phase 6 보완 - 사례 6: bastion 재배포 뒤 SLO 규칙·대시보드가 안 보임 (파일 권한)
 - 맡긴 일: Prometheus Alerts "No rules found", Grafana에 HookBook 대시보드 없음 (Targets는 postgres까지 UP). 마운트·경로·권한 확인 후 수정
 - 증상: bastion 재배포 뒤 Prometheus Alerts 화면이 'No rules found', Grafana에 HookBook 대시보드 없음 (Targets는 모두 UP)
 - 원인(로컬 재현으로 확인): 새로 올린 monitoring/rules, grafana/dashboards, grafana/provisioning/dashboards를 컨테이너 사용자(Prometheus 65534, Grafana 472)가 읽을 수 없으면
@@ -320,7 +320,7 @@
 - 확인한 방법: 리포트 9.2의 방법으로 확인
 - AI가 틀린 부분: 본문 참고
 
-### [2026-12-10] Phase 6 보완 - 사례 8: entry_mode=lb 전환 뒤 웹훅 전부 403 (LB가 출발지를 바꿈)
+### [2026-12-10] Phase 6 보완 - 사례 7: entry_mode=lb 전환 뒤 웹훅 전부 403 (LB가 출발지를 바꿈)
 - 맡긴 일: lb 전환 뒤 웹훅 403 대응(허용 목록), 관리자 화면 영향 확인, LB 규칙의 출발지 CIDR 옵션 확인, 한계 기록
 - 증상: app-1·app-2 모두 요청은 받지만 HAProxy 로그 출발지가 `10.10.2.1`(app 티어 가상 라우터)이고 `PR--`(http-request deny)로 403. measure.md 4.3에 미리 적어 둔 위험과 같음
 - 원인: CloudStack 가상 라우터 LB가 TCP 연결을 대신 맺음(프록시) → 원래 출발지(bastion 10.10.1.x)가 HAProxy까지 오지 않음
@@ -333,13 +333,13 @@
 - AI가 틀린 부분: 본문 참고
 
 ### [2026-12-10] Phase 6 보완 - 관리자 화면 접속 경로 (lb 모드)
-- 맡긴 일: 사례 8의 관리자 화면 403 대안 중 "bastion 경유 터널" 적용
+- 맡긴 일: 사례 7의 관리자 화면 403 대안 중 "bastion 경유 터널" 적용
 - AI가 만든 것: config/app/admin_src.lst(bastion 10.10.1.10/32 추가, LB 주소 10.10.2.1은 일부러 제외), README.md 접속 표, scripts/deploy.ps1 완료 안내, docs/SCOPE.md 2.2 결정 기록
 - 실행한 검증: Terraform 변경 없음 (app 티어 ACL 443은 이미 webhook_source_cidrs 10.10.1.0/24 허용, VPC 안 egress 전체 허용 확인). deploy.ps1 문법 검사, gitleaks. VM에서는 미확인
 - 확인한 방법: 리포트 9.2의 방법으로 확인
 - AI가 틀린 부분: 없음
 
-### [2026-12-10] Phase 3 보완 - 사례 9: provider v0.7.0 LB 규칙 Read panic → 로컬 패치 빌드
+### [2026-12-10] Phase 3 보완 - 사례 8: provider v0.7.0 LB 규칙 Read panic → 로컬 패치 빌드
 - 맡긴 일: entry_mode=lb apply 중 panic(`resource_cloudstack_loadbalancer_rule.go:274`) 원인 확인, state 맞추는 방법, 버전 변경 검토 → 사람이 "패치한 provider(A)" 선택. 함께 .gitignore에 `*.plan`, deploy.ps1이 HAProxy 설정·허용 목록이 바뀌면 재시작
 - 원인: Read가 `listAutoScaleVmGroups` 실패 시 경고만 남기고 nil 결과의 길이를 읽음(Update 403번 줄도 같음). 설정으로 피할 수 없음. v0.6.0도 같은 코드, v0.5.0 이하는 `cloudstack_network_acl_ruleset`이 없어 못 씀, main도 미수정 (GitHub 소스 비교)
 - AI가 만든 것: terraform/provider-patch/0001-lb-rule-asg-nil-check.patch(2줄), scripts/build-provider.ps1(Docker 안 Go로 v0.7.0 태그 커밋 확인 → 패치 → Windows 빌드, dev_overrides 설정 파일 생성), docs/provider-patch.md(import 절차), THIRD_PARTY.md, docs/SCOPE.md, .gitignore(`*.plan`, `.provider-build/`), scripts/deploy.ps1(app: 올리기 전후 haproxy.cfg·*_src.lst 해시 비교 → 바뀌면 `haproxy -c` 검사 후 HAProxy 재시작)
