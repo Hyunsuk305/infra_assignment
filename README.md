@@ -1,9 +1,5 @@
 # HookBook — 결제 웹훅 수신·정산 서버
 
-> 인프라 설계 및 구축 · 2026학년도 2학기 · 최종 과제 (개인) · 32212274 송현석
-> 공개 저장소: https://github.com/Hyunsuk305/infra_assignment
-> 리포트: [docs/REPORT.pdf](docs/REPORT.pdf) · [docs/REPORT.md](docs/REPORT.md)
-
 ## 소개
 온라인 쇼핑몰을 운영하는 소상공인(가맹점)을 위해, 결제대행사가 보내는 "결제 완료" 웹훅을
 **빠짐없이(유실 0), 한 번만(중복 0)** 저장하고 진짜 결제인지 확인한 뒤 가맹점별·날짜별 정산 금액을 계산합니다.
