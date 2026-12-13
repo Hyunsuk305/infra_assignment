@@ -5,7 +5,7 @@
 
 | 폴더 | 내용 | 보고서 절 |
 |---|---|---|
-| 02-terraform | 할당량, plan, 서비스 동작, 이미지 반입, ACL 수정, 재생성(destroy·apply) | 3장, 5장 |
+| 02-terraform | 할당량, plan, 서비스 동작, 이미지 반입, ACL 수정, 재생성(destroy·apply·마지막 plan) | 3장, 5장 |
 | 03-static | GitHub Actions CI 첫 실행, tflint·Trivy 결과 | 6.5 |
 | 04-load | k6·Grafana 개선 전후, 병목 (요약 json/txt 포함) | 7.2 |
 | 05-failover | DB 페일오버, 대사, 복귀, 복제 모드 비교 | 7.3, 7.4 |
